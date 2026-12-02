@@ -65,8 +65,11 @@ cmd_build() {
 		warn "missing $FW_DIR/wifi_board_config.ini; Wi-Fi board config may fail unless staged"
 	fi
 	if [ ! -f "$TS_DIR/nt36523b_qc_inx_fw.bin" ]; then
-		warn "missing $TS_DIR/nt36523b_qc_inx_fw.bin; touchscreen will lag or fail without firmware"
+		warn "missing $TS_DIR/nt36523b_qc_inx_fw.bin; Novatek touchscreen will lag or fail without firmware"
 		warn "stage it via: $ROOT/tools/extract-firmware.sh --pull-touchscreen (or copy .bin to $TS_DIR/)"
+	fi
+	if [ ! -f "$TS_DIR/hx83102e_xy_hsd_firmware.bin" ]; then
+		warn "missing $TS_DIR/hx83102e_xy_hsd_firmware.bin; Himax HX83102E touchscreen will fail without firmware"
 	fi
 
 	rm -rf "$FW_STAGE"
