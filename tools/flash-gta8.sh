@@ -98,27 +98,42 @@ cmd_install() {
 	log "cleaning up stale pmbootstrap chroots/loop devices"
 	pmbootstrap shutdown
 
-	# Upgrade any existing rootfs chroot first so stale packages (e.g. older
-	# postmarketos-base-ui) do not drop newly split dependencies like
-	# systemd-logind across pmbootstrap install.
-	local work_dir
-	work_dir="$(pmbootstrap config work)"
-	if [ -d "$work_dir/chroot_rootfs_samsung-gta8" ]; then
-		log "upgrading existing rootfs chroot packages to avoid version skew"
-		pmbootstrap chroot -r -- sh -c 'apk update && apk upgrade --no-interactive --available'
-	fi
-
 	local -a install_cmd=(pmbootstrap install)
-	local has_pw=0 arg
+	local has_pw=0 has_zap=0 arg
 	for arg in "${INSTALL_ARGS[@]}"; do
 		case $arg in
 		--password|--password=*) has_pw=1 ;;
+		--zap) has_zap=1 ;;
 		esac
 	done
 	if [ "$has_pw" = 0 ]; then
 		install_cmd+=(--password "$DEFAULT_PASSWORD")
 	fi
 	install_cmd+=("${INSTALL_ARGS[@]}")
+
+	# Upgrade any existing rootfs chroot first so stale packages (e.g. older
+	# postmarketos-base-ui) do not drop newly split dependencies like
+	# systemd-logind across pmbootstrap install, and prune unwanted cellular
+	# telephony apps if they were installed by an earlier build.
+	local work_dir
+	work_dir="$(pmbootstrap config work)"
+	if [ "$has_zap" = 0 ] && [ -d "$work_dir/chroot_rootfs_samsung-gta8" ]; then
+		log "upgrading existing rootfs chroot packages and pruning telephony apps"
+		pmbootstrap chroot -r -- sh -c '
+			set -e
+			apk update
+			apk upgrade --no-interactive --available
+			del_pkgs=""
+			for p in plasma-dialer plasma-phonebook spacebar vvmplayer; do
+				if apk info -e "$p" >/dev/null 2>&1; then
+					del_pkgs="$del_pkgs $p"
+				fi
+			done
+			if [ -n "$del_pkgs" ]; then
+				apk del --no-interactive $del_pkgs
+			fi
+		'
+	fi
 
 	log "building rootfs image (${install_cmd[*]})"
 	"${install_cmd[@]}"
