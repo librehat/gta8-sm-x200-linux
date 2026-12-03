@@ -22,3 +22,5 @@
    - Avoided unconditionally enabling the MUSB wakeup IRQ during probe.
 5. **Disable Legacy `g_serial`** (`0f60ae12118b`, `a679256ac`):
    - Disabled built-in `CONFIG_USB_G_SERIAL` so it does not claim the single UDC before Nura Edge's ConfigFS gadget (`RNDIS` / `ACM`) binds.
+6. **Disconnect Gadget & Drain Work Before Clock-Gating on Suspend** (`e9b72c1eb9ad`):
+   - Because `musb_suspend()` masks interrupts before `sprd_musb_suspend()` runs, dropping `USB_ROLE_DEVICE` without tearing down the gadget left `f_ncm`'s `ncm_tx_timeout` hrtimer armed, triggering a synchronous external abort (`musb_default_readw()` on gated MMIO) 2 ms into suspend. Clearing `MUSB_POWER_SOFTCONN`, calling `musb_g_disconnect()`, and flushing `musb->irq_work`, delayed works, and `otg_timer` before `clk_disable_unprepare()` resolved the crash (`rtcwake -m mem` verified crash-free on `#10-samsung-gta8`).
