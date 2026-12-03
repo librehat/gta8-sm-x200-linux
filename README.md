@@ -32,6 +32,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | USB Networking | Working |
 | Sensors | Not working |
 | Suspend / Deep Sleep | Working |
+| Fast Charging | Not working |
 
 ## Hardware Documentation
 

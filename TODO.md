@@ -33,6 +33,10 @@ Earlier diagnostic capture: [`logs/v7_3_plasma_gpu_diag.txt`](logs/v7_3_plasma_g
 - [ ] Port/implement active CPU frequency and voltage scaling for `UMS512` (`sharkl5pro`) with Energy Aware Scheduling (`EAS`).
   - **Current state:** `/sys/devices/system/cpu/cpufreq/` is empty (`ums512` uses `topdvfsctrl@322a0000`, `cpudvfs-dev@322a8000`, `aon_i2c0@32060000`, external `fan53555@60` for big A75 rail, `SC2730` ADI HW channels, and eFuse binning; UMS9230's SIP SMC `sprd-cpufreq-v2` does not apply). Deep sleep (`SYSTEM_SUSPEND`) and CPUIdle (`LIT_CORE_PD` / `BIG_CORE_PD` + `teo`) already power down idle cores.
 
+### Verify overnight unplugged `AP_SYS` deep-sleep discharge
+- [ ] Measure unplugged overnight standby drain (`sc27xx-fgu` `CHARGE_NOW` delta) on `#9-samsung-gta8`+ with full `PD_AP_SYS` deep sleep enabled (`clk_ignore_unused`/`pd_ignore_unused` removed, `full_poweroff=1`).
+  - **Current state:** Full `PD_AP_SYS` power-off and clean display/touch/USB/Wi-Fi resume are verified on `#9-samsung-gta8` (`REG_DPU_ENHANCE_CFG` cleared on resume, `mm` domain `off-0`, `clk_summary` clean); long-duration unplugged standby current measurement remains to be recorded (baseline before `AP_SYS` deep sleep was ~121 mA).
+
 ## Tablet userspace
 
 ### `ActionDrawer.qml` & `QuickSettings.qml` QML TypeErrors on Qt 6.12
@@ -45,3 +49,63 @@ Earlier diagnostic capture: [`logs/v7_3_plasma_gpu_diag.txt`](logs/v7_3_plasma_g
 ### KWin `udmabuf` warnings
 - [ ] Investigate repeated `kwin_core: Could not create udmabuf: Invalid argument` messages in `journalctl`.
   - **Where to look:** `CONFIG_UDMABUF` kernel settings / limits (`size_limit_mb`) and why KWin's `/dev/udmabuf` (`llvmpipe`) render device path is attempting invalid allocations alongside Panfrost.
+
+### postmarketos-mkinitfs failure
+- [ ] Investigate and fix the failure of postmarketos-mkinitfs.trigger
+
+```
+Executing postmarketos-mkinitfs-2.12.2-r0.trigger
+* 21:18:53.496318 Generating for kernel version: 7.3.6-sprd-ums512
+* 21:18:53.497625 Output directory: /boot
+* 21:18:53.497636 Unknown or no compression format set, using zstd
+* 21:18:53.497641 == Generating initramfs ==
+* 21:18:53.497648 - Using compression format zstd with level "default"
+* 21:18:53.497700 - Searching for directories specified in /usr/share/mkinitfs/dirs
+* 21:18:53.497806 -- Creating directories from: /usr/share/mkinitfs/dirs/00-initramfs-base.dirs
+* 21:18:53.497956 - Searching for directories specified in /etc/mkinitfs/dirs
+* 21:18:53.498349 - Searching for file lists from /usr/share/mkinitfs/files
+* 21:18:53.498455 -- Including files from: /usr/share/mkinitfs/files/00-initramfs-base.files
+* 21:18:53.499336 --- Unable to find optional path, skipping...
+* 21:18:53.499396 --- Unable to find optional path, skipping...
+* 21:18:53.506122 -- Including files from: /usr/share/mkinitfs/files/10-wireless-regdb.files
+* 21:18:53.507310 -- Including files from: /usr/share/mkinitfs/files/30-initramfs-firmware-samsung-gta8.files
+* 21:18:53.509365 -- Including files from: /usr/share/mkinitfs/files/postmarketos-base.files
+* 21:18:53.509809 - Searching for file lists from /etc/mkinitfs/files
+* 21:18:53.510192 - Searching for hook scripts from /usr/share/mkinitfs/hooks
+* 21:18:53.510534 - Searching for hook scripts from /etc/mkinitfs/hooks
+* 21:18:53.510857 - Searching for hook scripts from /usr/share/mkinitfs/hooks-cleanup
+* 21:18:53.510905 -- Unable to find dir, skipping...
+* 21:18:53.510932 - Searching for hook scripts from /etc/mkinitfs/hooks-cleanup
+* 21:18:53.510964 -- Unable to find dir, skipping...
+* 21:18:53.511351 - Searching for kernel modules from /usr/share/mkinitfs/modules
+* 21:18:53.511451 -- Including modules from: /usr/share/mkinitfs/modules/00-default.modules
+* 21:18:53.524558 - Searching for kernel modules from /etc/mkinitfs/modules
+* 21:18:53.527327 - Searching for file lists from /usr/share/mkinitfs/files-extra
+* 21:18:53.527451 -- Including files from: /usr/share/mkinitfs/files-extra/00-initramfs-extra-base.files
+* 21:18:53.582256 -- Including files from: /usr/share/mkinitfs/files-extra/01-initramfs-base-systemd.files
+* 21:18:53.584822 -- Including files from: /usr/share/mkinitfs/files-extra/30-postmarketos-bootsplash.files
+* 21:18:53.651519 - Searching for file lists from /etc/mkinitfs/files-extra
+* 21:18:53.652203 - Searching for hook scripts from /usr/share/mkinitfs/hooks-extra
+* 21:18:53.652557 - Searching for hook scripts from /etc/mkinitfs/hooks-extra
+* 21:18:53.653182 - Searching for kernel modules from /usr/share/mkinitfs/modules-extra
+* 21:18:53.653276 -- Including modules from: /usr/share/mkinitfs/modules-extra/00-default-extra.modules
+* 21:18:53.655308 - Searching for kernel modules from /etc/mkinitfs/modules-extra
+* 21:18:55.374049 initramfs completed in: 1.88s
+* 21:18:55.374123 == Using boot-deploy to finalize/install files ==
+* ==> Running hooks
+* ==> kernel: device-tree blob operations
+* find: /boot/dtbs: Data consistency error
+* ERROR: Unable to find sprd/ums512-samsung-gta8.dtb in the following locations:
+*     - /boot/dtbs*
+*     - /usr/share/dtb/
+* ==> initramfs: creating boot.img
+* find: /boot/dtbs: Data consistency error
+* ERROR: Unable to find sprd/ums512-samsung-gta8.dtb in the following locations:
+*     - /boot/dtbs*
+*     - /usr/share/dtb/
+* 21:18:55.704024 boot-deploy completed in: 0.33s
+* 21:18:55.704076 exit status 1
+* 21:18:55.704095 boot-deploy failed
+* 21:18:55.715390 mkinitfs completed in: 2.22s
+ERROR: lib/apk/exec/postmarketos-mkinitfs-2.12.2-r0.trigger: exited with error 1
+```
