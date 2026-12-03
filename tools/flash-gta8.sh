@@ -98,6 +98,16 @@ cmd_install() {
 	log "cleaning up stale pmbootstrap chroots/loop devices"
 	pmbootstrap shutdown
 
+	# Upgrade any existing rootfs chroot first so stale packages (e.g. older
+	# postmarketos-base-ui) do not drop newly split dependencies like
+	# systemd-logind across pmbootstrap install.
+	local work_dir
+	work_dir="$(pmbootstrap config work)"
+	if [ -d "$work_dir/chroot_rootfs_samsung-gta8" ]; then
+		log "upgrading existing rootfs chroot packages to avoid version skew"
+		pmbootstrap chroot -r -- sh -c 'apk update && apk upgrade --no-interactive --available'
+	fi
+
 	local -a install_cmd=(pmbootstrap install)
 	local has_pw=0 arg
 	for arg in "${INSTALL_ARGS[@]}"; do
