@@ -19,6 +19,7 @@ ROOT="$(cd "$HERE/.." && pwd)"
 EXPORT_DIR="/tmp/postmarketOS-export"
 FW_DIR="$ROOT/firmware/uwe5622"
 TS_DIR="$ROOT/firmware/touchscreen"
+AUDIO_DIR="$ROOT/firmware/audio"
 FW_STAGE="$ROOT/firmware/.pkg-stage"
 DTBO_IMG="$ROOT/firmware/dtbo-noop.img"
 DEFAULT_PASSWORD="147147"
@@ -71,12 +72,18 @@ cmd_build() {
 	if [ ! -f "$TS_DIR/hx83102e_xy_hsd_firmware.bin" ]; then
 		warn "missing $TS_DIR/hx83102e_xy_hsd_firmware.bin; Himax HX83102E touchscreen will fail without firmware"
 	fi
+	if [ ! -f "$AUDIO_DIR/aw882xx_pid_2013_acf.bin" ]; then
+		warn "missing $AUDIO_DIR/aw882xx_pid_2013_acf.bin; speaker amplifiers will fail without ACF firmware"
+	fi
 
 	rm -rf "$FW_STAGE"
-	mkdir -p "$FW_STAGE/uwe5622" "$FW_STAGE/touchscreen"
+	mkdir -p "$FW_STAGE/uwe5622" "$FW_STAGE/touchscreen" "$FW_STAGE/audio"
 	cp -a "$FW_DIR/." "$FW_STAGE/uwe5622/"
 	if compgen -G "$TS_DIR/*.bin" >/dev/null; then
 		cp -a "$TS_DIR"/*.bin "$FW_STAGE/touchscreen/"
+	fi
+	if compgen -G "$AUDIO_DIR/aw882xx_pid_*_acf.bin" >/dev/null; then
+		cp -a "$AUDIO_DIR"/aw882xx_pid_*_acf.bin "$FW_STAGE/audio/"
 	fi
 
 	log "building firmware-samsung-gta8 from $FW_STAGE"

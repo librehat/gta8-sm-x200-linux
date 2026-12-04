@@ -45,6 +45,10 @@ Earlier diagnostic capture: [`logs/v7_3_plasma_gpu_diag.txt`](logs/v7_3_plasma_g
   - **Verified on `#13-samsung-gta8`:** `sprd-ums512-cpufreq` `SYSTEM_SLEEP_PM_OPS` fix (`34e32c0b1c15`) resolved the `-EACCES` (`-13`) `top-dvfs-clk` re-enable error across 2 consecutive `systemctl suspend -i` cycles (`success=2`, `fail=0`, `last_failed_dev=""`, `top-dvfs-clk`, `aon-i2c-clk`, `i2c-eb` all `1/1`, `0` warnings).
   - **Deferred follow-up:** investigate powering off `sprd-marlin3` rails (`vddwcn`, `vddsim2`, `vddwifipa`, `vddkpled`, `aux0-clk`) when Wi-Fi/BT are off and auditing `sc2730.dtsi` always-on cellular rails (`vddmodem`, `vddrf18`, `vddrf1v25`) on the Wi-Fi-only `SM-X200`.
 
+### 3.5 mm headset jack auto-detection (`sprd-headset`)
+- [ ] Implement automatic 3.5 mm jack plug/unplug and mic/button detection (`sprd,headset`).
+  - **Current state:** `Headphones` playback (`IIS0`) and `Headset` mic capture (`HPMIC_IN` / `IIS1`) work via manual profile/port selection in PulseAudio/Plasma, while automatic insertion detection via `pmic_eic 6` and SC2730 ADC channel 20 is not yet implemented.
+
 ## Tablet userspace
 
 ### `ActionDrawer.qml` & `QuickSettings.qml` QML TypeErrors on Qt 6.12

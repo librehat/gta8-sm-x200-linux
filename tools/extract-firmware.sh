@@ -25,9 +25,10 @@
 #
 #   uwe5622/                               --pull-wireless: wcnmodem.bin & INIs
 #   touchscreen/                           --pull-touchscreen: nt36523b*.bin, hx83102e*.bin
+#   audio/                                 --pull-audio: aw882xx_pid_*_acf.bin
 #
 # usage: extract-firmware.sh [--pull | --ap AP_*.tar.md5]
-#                            [--pull-wireless] [--pull-touchscreen]
+#                            [--pull-wireless] [--pull-touchscreen] [--pull-audio]
 #                            [--force] [--in DIR] [--out DIR]
 #                            [--dtbo-idx N] [--no-scrub]
 set -euo pipefail
@@ -46,9 +47,9 @@ DTBO_PART_SIZE=8388608
 NOOP_SALT=a087e9a3effdab5240800ccfa64a5043de5b89479875b1c1f145ddbf294d822b
 HEADER_BYTES=65536
 
-PULL=0 PULL_WIRELESS=0 PULL_TOUCHSCREEN=0 AP="" FORCE=0 SCRUB=1
+PULL=0 PULL_WIRELESS=0 PULL_TOUCHSCREEN=0 PULL_AUDIO=0 AP="" FORCE=0 SCRUB=1
 
-usage() { sed -n '3,31s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '3,32s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 log() { printf '>> %s\n' "$*" >&2; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -59,6 +60,7 @@ while [ $# -gt 0 ]; do
 	--pull) PULL=1 ;;
 	--pull-wireless) PULL_WIRELESS=1 ;;
 	--pull-touchscreen) PULL_TOUCHSCREEN=1 ;;
+	--pull-audio) PULL_AUDIO=1 ;;
 	--ap) AP=${2:?--ap needs a file}; shift ;;
 	--force) FORCE=1 ;;
 	--in) IN=${2:?}; shift ;;
@@ -239,10 +241,36 @@ pull_touchscreen() {
 	fi
 }
 
+pull_audio() {
+	need adb
+	[ "$(adb shell id -u | tr -d '\r')" = 0 ] ||
+		die "adb shell is not root; boot into OrangeFox/TWRP recovery first"
+	local adir="$OUT/audio" dst f path found=0
+	mkdir -p "$adir"
+	adb shell '[ -d /vendor/firmware ] || mount /vendor 2>/dev/null || true'
+	for f in /vendor/firmware/aw882xx_pid_*_acf.bin \
+		/vendor/etc/firmware/aw882xx_pid_*_acf.bin; do
+		for path in $(adb shell "ls -1 $f 2>/dev/null" | tr -d '\r'); do
+			dst="$adir/$(basename "$path")"
+			found=1
+			skip "$dst" && continue
+			log "pulling $path"
+			adb exec-out cat "$path" >"$TMP/audio.tmp"
+			[ -s "$TMP/audio.tmp" ] && mv "$TMP/audio.tmp" "$dst"
+		done
+	done
+	if [ "$found" = 0 ]; then
+		warn "no aw882xx_pid_*_acf.bin found under /vendor on device"
+	else
+		log "audio firmware staged in $adir"
+	fi
+}
+
 [ "$PULL" = 1 ] && pull_adb
 [ -n "$AP" ] && unpack_ap
 [ "$PULL_WIRELESS" = 1 ] && pull_wireless
 [ "$PULL_TOUCHSCREEN" = 1 ] && pull_touchscreen
+[ "$PULL_AUDIO" = 1 ] && pull_audio
 mkdir -p "$OUT"
 
 if [ -f "$BOOT" ]; then
