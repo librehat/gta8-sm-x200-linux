@@ -22,3 +22,11 @@ See [`ums512-samsung-gta8.dts`](../linux/arch/arm64/boot/dts/sprd/ums512-samsung
    - Force valid `[0..100]%` capacity clamping and update `CHARGE_COUNTER` alongside capacity updates.
 4. **Fuel Gauge ↔ Charger DT Linking** (`b0171211ea90`, `3a1c874a3819`):
    - Added `power-supplies = <&sgm41542_chg>` on `&sc2730_fgu` and ensured `power_supply` core honors `supplied-from` with `CONFIG_OF=y`.
+
+## Deep-Sleep Standby Measurements (`sc27xx-fgu`)
+
+| Kernel / Condition | Window / Sleep Duration | Avg Standby Current | Notes |
+| :--- | :--- | :--- | :--- |
+| Pre-`AP_SYS` deep sleep (`clk_ignore_unused`/`pd_ignore_unused`) | Overnight | `~121 mA` | `PD_AP_SYS` stayed powered on |
+| `#11-samsung-gta8`, Wi-Fi associated + BT ON | `15.5+ h` (`3` sleeps, `0` failures/spurious wakeups) | **`~45–50 mA`** | Sleep #1: `87%` → `82%` (`~49.6 mA` over `6h 52m`); Sleeps #2–#3: `~45–48 mA` over `8h 42m` |
+| `#12-samsung-gta8`, Wi-Fi OFF (`wlan0 DOWN`) + BT off in UI | `47m 56s` sleep (`-30.5 mAh` net incl. `~5 min` awake idle) | **`~20–30 mA`** | `~20–25 mA` saved by bringing `wlan0` down; `sprd-marlin3` LDOs and `aux0-clk` still remain powered on |

@@ -38,8 +38,12 @@ Earlier diagnostic capture: [`logs/v7_3_plasma_gpu_diag.txt`](logs/v7_3_plasma_g
     - Clean `SYSTEM_SUSPEND` (`sudo rtcwake -m mem -s 5`) on `#11-samsung-gta8` with `0` warnings/crashes, intact `policy0` (`0 1 2 3 4 5`) and `policy6` (`6 7`) `related_cpus`/`affected_cpus`, and verified post-resume scaling on both `vddcpu` and `fan53555`.
 
 ### Verify overnight unplugged `AP_SYS` deep-sleep discharge
-- [ ] Measure unplugged overnight standby drain (`sc27xx-fgu` `CHARGE_NOW` delta) on `#9-samsung-gta8`+ with full `PD_AP_SYS` deep sleep enabled (`clk_ignore_unused`/`pd_ignore_unused` removed, `full_poweroff=1`).
-  - **Current state:** Full `PD_AP_SYS` power-off and clean display/touch/USB/Wi-Fi resume are verified on `#9-samsung-gta8` (`REG_DPU_ENHANCE_CFG` cleared on resume, `mm` domain `off-0`, `clk_summary` clean); long-duration unplugged standby current measurement remains to be recorded (baseline before `AP_SYS` deep sleep was ~121 mA).
+- [x] Measure unplugged overnight standby drain (`sc27xx-fgu` `CHARGE_NOW` delta) on `#9-samsung-gta8`+ with full `PD_AP_SYS` deep sleep enabled (`clk_ignore_unused`/`pd_ignore_unused` removed, `full_poweroff=1`).
+  - **Measured on `#11`–`#12-samsung-gta8`:**
+    - `#11` (Wi-Fi associated + BT ON, `15.5+ h` across `3` `PD_AP_SYS` deep sleeps, `0` failures/spurious wakeups): **`~45–50 mA`** avg (`~49.6 mA` over `6h 52m` Sleep #1; `~45–48 mA` across `8h 42m` Sleeps #2–#3), down from `~121 mA` pre-`AP_SYS` baseline.
+    - `#12` (Wi-Fi OFF / `wlan0 DOWN` + BT off in UI, `47m 56s` sleep, `-30.5 mAh` net incl. `~5 min` awake idle): **`~20–30 mA`** avg (`~20–25 mA` saved; `i2c-sprd-hw` `syscore` gating and `fan53555` `VSEL1` suspend-off verified warning-free).
+  - **Verified on `#13-samsung-gta8`:** `sprd-ums512-cpufreq` `SYSTEM_SLEEP_PM_OPS` fix (`34e32c0b1c15`) resolved the `-EACCES` (`-13`) `top-dvfs-clk` re-enable error across 2 consecutive `systemctl suspend -i` cycles (`success=2`, `fail=0`, `last_failed_dev=""`, `top-dvfs-clk`, `aon-i2c-clk`, `i2c-eb` all `1/1`, `0` warnings).
+  - **Deferred follow-up:** investigate powering off `sprd-marlin3` rails (`vddwcn`, `vddsim2`, `vddwifipa`, `vddkpled`, `aux0-clk`) when Wi-Fi/BT are off and auditing `sc2730.dtsi` always-on cellular rails (`vddmodem`, `vddrf18`, `vddrf1v25`) on the Wi-Fi-only `SM-X200`.
 
 ## Tablet userspace
 
@@ -56,6 +60,7 @@ Earlier diagnostic capture: [`logs/v7_3_plasma_gpu_diag.txt`](logs/v7_3_plasma_g
 
 ### postmarketos-mkinitfs failure
 - [ ] Investigate and fix the failure of postmarketos-mkinitfs.trigger
+  - **Observation on `#12-samsung-gta8`:** `dmesg` logged `EXT4-fs error (device loop0p1): ext4_validate_block_bitmap:435`, pointing to `/boot` (`loop0p1`) filesystem metadata corruption as the likely cause of `find: /boot/dtbs: Data consistency error`.
 
 ```
 Executing postmarketos-mkinitfs-2.12.2-r0.trigger

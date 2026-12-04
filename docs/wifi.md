@@ -53,3 +53,7 @@
 - **5 GHz Channel Table (`cfg80211.c`)**: Removed non-5 GHz / invalid channels `184..216` (`5920..6080 MHz`) from `sprdwl_5ghz_channels` so channels `200..216` (`>= 6000 MHz`) no longer cause NetworkManager to advertise fake 6 GHz support.
 - **`WIFI_CMD_SET_REGDOM` Payload Corruption (`cfg80211.c`)**: `sprdwl_reg_notify()` previously allocated and `memcpy()`-ed 96-byte `struct ieee80211_reg_rule` structs into a 28-byte `struct unisoc_reg_rule` wire array; fixed to allocate `sizeof(rd->reg_rules[0])` per rule and copy fields explicitly (`freq_range`, `power_rule`, `flags`, `dfs_cac_ms`).
 - **`Chain1_153` / `Chain1_157` TX Scale Typo (`rf_marlin3.c`)**: Fixed `Chain1_153` and `Chain1_157` INI table mappings from `tx_scale.chain0[35..36][0]` to `tx_scale.chain1[35..36][0]`.
+
+### 9. Standby Power & Marlin3 Rail Retention
+- Disconnecting Wi-Fi (`wlan0 DOWN` / `phy0` soft-blocked) saves roughly **`~20–25 mA`** in deep-sleep standby (`~45–50 mA` associated on `#11-samsung-gta8` vs `~20–30 mA` with `wlan0 DOWN` on `#12-samsung-gta8`).
+- However, `sprdwl_ng` acquires `MARLIN_WIFI` at driver load and does not call `stop_marlin(MARLIN_WIFI)` when `wlan0` goes `DOWN` / `rfkill` blocks `phy0` (and toggling Bluetooth off in BlueZ leaves `rfkill 0` unblocked, keeping `MARLIN_BLUETOOTH` + WoBLE active with `MMC_PM_KEEP_POWER`). Consequently, `vddwcn` (`1.2 V`), `vddsim2` (`1.8 V`), `vddwifipa` (`3.3 V`), `vddkpled` (`2.8 V`), and `aux0-clk` (`32768 Hz`) remain enabled across suspend.
