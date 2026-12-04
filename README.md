@@ -1,5 +1,14 @@
 # gta8-sm-x200-linux
-Nura (postmarketOS) Linux port for Samsung Galaxy Tab A8 2021 SM-X200
+Nura (postmarketOS) Linux port for Samsung Galaxy Tab A8 10.5 (2021): SM-X200 (Wi-Fi) and SM-X205 (LTE).
+
+## Supported Models
+
+| Model | Variant | Status |
+| --- | --- | --- |
+| SM-X200 | Wi-Fi | Supported |
+| SM-X205 | LTE | Supported (cellular modem not working) |
+
+Both models share the same board, kernel, DTB and images.
 
 ## Installation
 
@@ -33,12 +42,14 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Sensors | Not working |
 | Suspend / Deep Sleep | Working |
 | Fast Charging | Not working |
+| Cellular / LTE (SM-X205) | Not working |
 
 ## Hardware Documentation
 
-Subsystem notes, bring-up architecture, and SM-X200 hardware/driver quirks are documented under [`docs/`](docs/README.md):
+Subsystem notes, bring-up architecture, and SM-X200 / SM-X205 hardware/driver quirks are documented under [`docs/`](docs/README.md):
 
 - [Boot, SoC Platform, Watchdog & Ramoops](docs/boot.md)
+- [CPUFreq & Hardware DVFS](docs/cpufreq-and-dvfs.md)
 - [Storage (eMMC & microSD)](docs/storage.md)
 - [USB Peripheral & Gadget Networking](docs/usb.md)
 - [Display & GPU](docs/display-and-gpu.md)

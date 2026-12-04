@@ -18,7 +18,7 @@ Keep concerns strictly separated across directories to prevent merge conflicts a
 | `README.md` | Project description | Read-only reference (update status notes only on request) |
 | `AGENTS.md` | Root agent instructions and guardrails | Read-only unless explicitly asked to update |
 | `DEVELOPMENT.md` | Host setup, repo workflow, build and flashing guide | Read-only reference (update only on request) |
-| `docs/` | Per-subsystem hardware support, architecture, and driver quirk notes | Update when subsystem behaviour or quirks change |
+| `docs/` | Per-subsystem hardware support, architecture, and driver quirk notes | Update when subsystem behaviour or quirks change (follow §6) |
 | `TODO.md` | Active follow-up kernel and userspace tasks | Update when tasks are added or verified |
 | `firmware/` | Stock Samsung `boot.img`, decompiled downstream `.dts`, and `hardware_map.txt` | Write extracted artifacts here; never modify raw stock binaries |
 | `linux/` | Kernel tree branched from `v7.3` (`arch/arm64/boot/dts/sprd/`) | Full read/write within assigned task scope |
@@ -78,3 +78,16 @@ Use these commands inside the Linux sandbox to validate changes before requestin
 1. Pause execution and summarize the built artifacts (e.g., `boot.img`, DTB, initramfs).
 2. Provide the exact flashing and host-side diagnostic commands for the user to run (e.g., `./tools/flash-gta8.sh flash-kernel`, `./tools/usbnet-up.sh`, `ssh user@172.16.42.1` for rootfs or `ssh root@172.16.42.1` in initramfs).
 3. Ask the user to paste back `ramoops` logs, `dmesg` output, or `lsusb`/`ip link` results into `logs/` so you can diagnose failures or advance.
+
+---
+
+## 6. Documentation Style (`docs/`)
+
+`docs/` is a concise reference for the **current** state of each subsystem, not an audit trail or changelog. When editing it:
+
+1. **Describe hardware, quirks, gotchas, and the "why"** behind each downstream patch in `linux/` and `pmaports/` (what breaks without it and why the chosen fix is correct).
+2. **Never reference git commit hashes** (kernel or `pmaports`), and never narrate commits, PRs, or the order in which fixes landed. Git history is the audit log.
+3. **No running ledgers:** do not append dated entries, build numbers (e.g. `#11-samsung-gta8`), "previously/now fixed" narratives, or per-test verification logs. Raw measurements and test output belong in `logs/`; open work belongs in `TODO.md`.
+4. **Edit in place:** when behaviour changes, rewrite the affected section so it stays accurate and short, and delete content that no longer applies instead of adding to it.
+5. **Keep it concise:** prefer short bullets and small tables; avoid exhaustive register dumps and line-number links (`file#L123`) that go stale. Link to files instead.
+6. **Cover both models:** content applies to `SM-X200` and `SM-X205` unless explicitly marked model-specific.

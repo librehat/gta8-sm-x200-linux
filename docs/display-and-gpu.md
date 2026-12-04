@@ -1,32 +1,37 @@
 # Display & GPU
 
-## Display (`ums512_dpu_kms`) — Working
+## Display (`ums512_dpu_kms`)
 
-### Hardware & Architecture
-- **Panel / Mode**: `1200x1920@60Hz` (`width-mm = <136>`, `height-mm = <225>`, `rotation = <90>`, `x8r8g8b8`, bootloader MIPI-DSI video mode initialized by LK at `0x9e000000`, `0x009e4000` B).
-- **Driver**: Native UMS512 DPU r4p0 KMS driver (`display@20300000`, compatible `"sprd,ums512-dpu-kms"`, `db9560224249`), with `DRM_FORMAT_MOD_LINEAR` support, deterministic `plane->index` hardware layer assignment, IRQ/event draining on CRTC disable (`efa35a6c4539`), DT panel orientation parsing via `drm_of_get_panel_orientation()` / `drm_connector_set_panel_orientation()`, MIPI-DSI DCS backlight (`ums512-dpu-backlight` via DSI host `0x20400000`), panel sleep-in/sleep-out (`panel_sleep`), and `drm_mode_config_helper_suspend`/`resume` PM ops.
-- **DT Handoff Setup** (`be4c7bd27738`):
-  - `framebuffer@9e000000` is marked `status = "disabled"` in `chosen` so `simpledrm` does not bind; `ums512-dpu-kms` reads `sprd,boot-framebuffer = <&framebuffer0>`.
-  - Stock upstream nodes `&disp`, `&dpu`, `&iommu_disp`, and `&dsi` are disabled so `ums512-dpu-kms` exclusively owns the DPU r4p0 registers, VAU IOMMU, optional DSI LP command TX range (`0x20400000`), VSYNC/page-flip IRQs (`GIC_SPI 27`), and 4-plane scanout over CMA (`cma=256M`).
+### Hardware
+- Panel: 1200×1920@60 MIPI-DSI video mode, mounted rotated (`rotation = <90>`). Panel vendors vary by unit (`nt36523b`, `hx83102e`, `ft8201ab`); LK reports the fitted one via `lcd_name=` on the kernel command line.
+- Driver: [`ums512_dpu_kms.c`](../linux/drivers/gpu/drm/sprd/ums512_dpu_kms.c) (`"sprd,ums512-dpu-kms"`), a KMS driver for the DPU r4p0 with 4 planes, linear scanout from CMA (`cma=256M`), DCS backlight and DPMS/suspend support.
 
-### Display Quirks
-- **Panel-Vendor Agnostic**: Adopts LK's pre-initialized MIPI-DSI video link rather than re-initializing DSI from scratch, working across SM-X200 panel variants (`novatek-nt36523` panel driver `71b301f00f28` also present for reference). Backlight and panel sleep auto-detect `nt36523b`, `hx83102e`, or `ft8201ab` from the bootloader's `lcd_name=` kernel cmdline argument and transmit DCS commands in LP mode during video blanking without resetting D-PHY or touching `SOFT_RESET`.
-- **DPMS Off vs System Suspend**: `dpu_crtc_atomic_disable()` forces the panel backlight (`0x51`) to `0` and blanks all DPU layers while keeping the display glass awake so `NT36523B` TDDI touch SRAM is preserved. System suspend (`dpu_pm_suspend()`) additionally sends MIPI-DCS `0x28` (Display Off) and `0x10` (Sleep In) after atomic disable (controllable via `panel_sleep=1/0`), saving ~95 mA beyond `brightness=0` (`-113 mA` -> `-14 mA`). On `nt36523b`, full `AP_SYS` deep sleep (`full_poweroff=1` default, `ff7960fe3b74`) also powers down DPU (polling raw `INT_DONE`, `245f9dc78fcc`), DSI, D-PHY, clocks, and panel rails (`AVDD`/`AVEE`/`RESX`), then re-initializes D-PHY, DSI, and `NT36523B` on resume (`ae78c7e192d9` for `DPU_CFG2_INIT`, LP FIFO drain, D-PHY PLL readback check, and immediate `DPU_CTRL_RUN` before userspace CRTC re-enable; `cca30fbc6dd7` to clear non-reset `REG_DPU_ENHANCE_CFG` `0x200`, `REG_WB_CTRL` `0x1b4`, and `REG_WB_CFG` `0x1b8` which otherwise wake up with random power-on state after `PD_AP_SYS` power-off and corrupt display colors). Without full power-off, `dpu_panel_sleep_out_locked()` sends `nt36523b_cmd_unlock_cmds` (`0x23`: `FF 10, F0 AA, F1 55, F2 99`) before `0x11` (120 ms) + `0x29` (20 ms) + re-lock on resume.
-- **Default Landscape Orientation & 150% Scaling**: `display@20300000` sets `rotation = <90>;`, which `drm_of_get_panel_orientation()` maps to DRM `"panel orientation"` = `"Right Side Up"` (`DRM_MODE_PANEL_ORIENTATION_RIGHT_UP`), rotating `fbcon` (`FB_ROTATE_CW`), Plymouth, and Wayland compositors 90° clockwise into `1920x1200` landscape. `device-samsung-gta8-kwin` also installs `/etc/xdg/kwinoutputconfig.json` with `scale: 1.5` (150% / `1280x800` logical) and `transform: "Rotated270"` for `DSI-1` as KWin's default first-boot configuration (overridable per-user in `~/.config/kwinoutputconfig.json`), while still requiring no `KWIN_*` environment overrides: KWin auto-discovers `card0` (`ums512-dpu`) via udev (`drmIsKMS()`), skips render-only `card1` (`panfrost`), and pairs it with Panfrost `renderD128` as the primary render GPU. Neither `KWIN_DRM_DEVICES` nor `KWIN_FORCE_SW_CURSOR` is needed (the DPU exposes no cursor plane, and KWin does not use overlay planes on non-Intel KMS by default).
-- **Clock/Power Domain Retention**: `clk_ignore_unused` and `pd_ignore_unused` were removed from the boot cmdline (`pmaports` `6c9e793c8`); `ums512-clk` runtime PM save/restore (`e767340bc200`) and `mm_clk` `CLK_MM_CKG_EB` gating (`2863c355fd83`) keep active display clocks alive across boot/suspend and prevent `clk_summary` external aborts when `PD_MM` is `off-0`.
+### Why a custom DPU driver
+Bringing up DSI from scratch would need a per-vendor init sequence for every panel Samsung fits. Instead, `ums512_dpu_kms` **adopts the video link LK already set up** and only sends DCS commands (backlight, sleep in/out) in LP mode during blanking. This makes it work on all panel variants without per-panel init sequences. A `novatek-nt36523` panel driver is kept for reference only.
+
+### DT handoff
+- `framebuffer@9e000000` in `chosen` is `disabled` so `simpledrm` does not bind; the DPU driver gets it via `sprd,boot-framebuffer`.
+- Upstream `&disp`, `&dpu`, `&iommu_disp` and `&dsi` are disabled so the new driver exclusively owns the DPU registers, IOMMU, DSI command range and IRQ.
+
+### Gotchas
+- **DPMS off ≠ panel sleep**: DPMS off only zeroes the backlight and blanks layers. The `NT36523B` is a TDDI part, so putting the glass to sleep would also wipe the touch controller SRAM.
+- **System suspend** additionally sends Display Off + Sleep In (`panel_sleep=1`, saves ~95 mA). On `nt36523b`, `full_poweroff=1` (default) also powers down DPU, DSI, D-PHY, clocks and panel rails so `PD_AP_SYS` can switch off, then re-initialises everything on resume.
+- **Registers without reset values**: after `PD_AP_SYS` power-off, `DPU_ENHANCE_CFG`, `WB_CTRL` and `WB_CFG` come back with random contents and corrupt colours, so resume clears them explicitly. Resume also re-runs `DPU_CFG2` init, drains the LP FIFO, checks the D-PHY PLL lock and starts the DPU before userspace re-enables the CRTC.
+- **Partial resume (no full power-off)** must send the `nt36523b` unlock sequence before Sleep Out / Display On.
+- **Orientation & scaling**: `rotation = <90>` becomes the DRM `panel orientation` property (`Right Side Up`), which rotates fbcon, Plymouth and compositors to 1920×1200 landscape. `device-samsung-gta8-kwin` installs [`kwinoutputconfig.json`](../pmaports/device/testing/device-samsung-gta8/kwinoutputconfig.json) (150 % scale, `Rotated270` for `DSI-1`) as the first-boot default.
+- **No KWin env overrides needed**: KWin picks `card0` (DPU) as KMS, skips render-only `card1` (Panfrost) and renders on `renderD128`. The DPU has no cursor plane, so software cursor is used automatically.
 
 ---
 
-## GPU (Mali-G52 MP2 Bifrost / `panfrost`) — Working
+## GPU (Mali-G52 MP2 / `panfrost`)
 
-### Hardware & Drivers
-- **DTS**: `&gpu` (`status = "okay"`, `mali-supply = <&vddgpu>`, compatible `"sprd,ums512-mali"`, `b1a6e1947ff9`, `c3c2d937ec41`) using Mesa `panfrost` (`CONFIG_DRM_PANFROST`).
-- **Dependencies**:
-  - `pmdomain-sprd` (`b0cb56cab9f6`) and `ums512-clk` runtime PM (`devm_pm_runtime_enable` + `sprd_clk_pm_ops` on `gpu_clk`, `mm_clk`, `mm_gate`): `mm` (`62100000`/`62200000`) gates to `off-0` when unused, while `gpu_top` remains powered across runtime idle to avoid `sprd_pmu`'s 50 ms power-on/off latency and preserve `gpu_clk` mux/divider registers (with Panfrost `GPU_PM_RT` internally powering down Mali cores and clock-gating `gpu-*-gate` when idle). Across system suspend, Panfrost unprepares `GPU_PM_RT` clocks (`40993f33dc98`, `e79dbcbcf28e`) while keeping `vddgpu` `regulator-always-on` (`c2f75784540b`) to avoid unpowered `gpu_clk` MMIO during resume.
-  - `clk-sprd` reparenting & composite clock DVFS (`6a7f68b897a1`, `9d5357e988f4`): `sprd_comp_determine_rate()` evaluates all candidate mux parents, `sprd_comp_set_rate_and_parent()` sequences divider/mux updates safely, and `gate.c`/`mux.c`/`div.c` use `regmap_update_bits()` to serialize concurrent CCF updates to shared control registers (such as `0x60100004` shared by `gpu-core-gate` and `gpu-core-clk`).
-  - Panfrost UMS512/UMS9230 clock-gating, stability, and PRIME `madvise` fixes (`dc0d9dba23c1`, `5f992a01a5ad`, `55d24195778b`, `832541166fce`, `c7d5fcf6b100`, `de6f60c022aa`, `ae414cec4630`).
+- `&gpu` (`"sprd,ums512-mali"`, `mali-supply = <&vddgpu>`) with Mesa `panfrost`.
+- DVFS: 5 OPPs, 384–850 MHz at 700–800 mV, via Panfrost devfreq.
 
-### GPU Quirks & Bring-Up Fixes
-- **DVFS Scaling (384–850 MHz / 700–800 mV)** (`9d5357e988f4`): Panfrost `devfreq` (`simple_ondemand`) scales `gpu-core-clk` and `vddgpu` across all five UMS512 OPPs (`384 MHz` via `twpll-384m` @ `700 mV`, `512 MHz` via `twpll-512m` @ `750 mV`, `614.4 MHz` via `lpll-614m4` @ `750 mV`, `768 MHz` via `twpll-768m` @ `800 mV`, and `850 MHz` via `gpll-gate`/`gpll` @ `800 mV`, verified at 2.20× GLES2 throughput at 850 MHz vs 384 MHz).
-- **TrustZone-Firewalled High-RAM Carveouts** (`4c11f3116cbb`): Earlier Panfrost page faults and compositor crashes under load were traced to buddy/CMA allocations landing in unreserved TrustZone-firewalled high DDR (`0xe32ae000..0xfffa0000`); reserving `drm-mem`, `faceid-mem`, `vdsp-mem`, `framebuffer-mem`, and `writeback-mem` as `no-map` eliminated memory/GPU corruption (see [`boot.md`](boot.md)).
-- **PRIME `dma-buf` `madvise` Handling** (`ae414cec4630`): `panfrost_ioctl_madvise()` rejects `PANFROST_MADV_DONTNEED` on PRIME-exported/imported or flink-named BOs, and `panfrost_gem_ensure_willneed()` resets shared BOs on `panfrost_gem_open()` and `panfrost_gem_prime_export()`, preventing the `WARN_ON(bo->base.madv != PANFROST_MADV_WILLNEED)` trace during multi-client WebGL (`angelfish`) rendering.
+### Why the patches exist
+- **Power domains & clock runtime PM** (`pmdomain-sprd`, `ums512-clk`): lets `PD_MM` turn off when idle. `gpu_top` stays powered across runtime idle because `sprd_pmu` power transitions take ~50 ms and would lose the `gpu_clk` mux/divider state; Panfrost's own runtime PM still gates the Mali cores.
+- **`vddgpu` is `regulator-always-on`** and Panfrost unprepares its clocks on system suspend, so resume never touches `gpu_clk` MMIO while unpowered.
+- **`clk-sprd` composite clocks**: `determine_rate` considers every mux parent (needed to reach all GPU OPPs from different PLLs), rate/parent changes are sequenced safely, and gate/mux/div use `regmap_update_bits()` because several clocks share one register (e.g. `gpu-core-gate` and `gpu-core-clk`).
+- **Panfrost stability fixes** shared with UMS9230 (clock gating, job handling).
+- **PRIME `madvise`**: `PANFROST_MADV_DONTNEED` is rejected on shared (PRIME/flink) BOs and shared BOs are forced back to `WILLNEED`. Without this, multi-client WebGL (e.g. Angelfish) hits a `WARN_ON` in Panfrost.
+- **Random page faults / compositor crashes** were caused by allocations in TrustZone-firewalled RAM, not by the GPU itself — see the `no-map` carveouts in [`boot.md`](boot.md).

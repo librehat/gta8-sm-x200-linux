@@ -1,6 +1,6 @@
-# Installing Nura Edge on Samsung Galaxy Tab A8 (`SM-X200`)
+# Installing Nura Edge on Samsung Galaxy Tab A8 (`SM-X200` / `SM-X205`)
 
-This guide explains how to install and flash **Nura Edge** (postmarketOS-based Linux with mainline kernel) onto the **Samsung Galaxy Tab A8 10.5 (2021)** (`SM-X200`).
+This guide explains how to install and flash **Nura Edge** (postmarketOS-based Linux with mainline kernel) onto the **Samsung Galaxy Tab A8 10.5 (2021)** (`SM-X200` Wi-Fi or `SM-X205` LTE). Both models use the same images.
 
 > [!WARNING]
 > **Flashing `rootfs.img` to `userdata` and unlocking the bootloader will wipe all data on the tablet.** Back up any important files before starting. This port is currently in **alpha** — check [`README.md`](README.md) for the list of working and unsupported hardware (Audio, Camera, Sensors, and USB OTG are not working yet).
