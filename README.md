@@ -31,7 +31,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Display | Working |
 | Touchscreen | Working |
 | GPU | Working |
-| Audio | Not working |
+| Audio | Working |
 | Wi-Fi | Working |
 | Bluetooth | Working |
 | Camera | Not working |
@@ -57,3 +57,4 @@ Subsystem notes, bring-up architecture, and SM-X200 / SM-X205 hardware/driver qu
 - [Battery Monitoring & Charging](docs/battery-and-charging.md)
 - [Wi-Fi (`UWE5622` / `SC2355`)](docs/wifi.md)
 - [Bluetooth 5.0 (`UWE5622`)](docs/bluetooth.md)
+- [Audio](docs/audio.md)
