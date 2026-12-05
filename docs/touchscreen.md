@@ -10,15 +10,15 @@ Both are TDDI parts with no flash: firmware lives in SRAM and is lost whenever t
 - Driver: [`novatek_nt36xxx`](../linux/drivers/input/touchscreen/novatek_nt36xxx/) (downstream-derived host-download SPI driver), input device `sec_touchscreen`.
 
 **Why the patches exist**
-- **`spi-sprd`**: full-duplex transfers, zero word-delay and `num_chipselect` (CS1) were broken in mainline; Novatek reads fail without these fixes.
+- **`spi-sprd`**: full-duplex transfers, zero word-delay and `num_chipselect` (CS1) were broken in mainline, and 4-wire PIO TX-only transfers stall waiting on `TX_END_IRQ` on short writes (breaking `spidev` and Himax commands). [`spi-sprd.c`](../linux/drivers/spi/spi-sprd.c) routes 4-wire PIO TX-only transfers through `TX+RX` with RX FIFO draining, clears all IRQ flags cleanly, sets default `CTL3`/`CTL6` FIFO thresholds and a `0x09` `CTL5` interval floor, and enforces a 10 ms minimum timeout.
 - **ESD work on an unbound workqueue, ratelimited checksum dumps**: avoids stalls and log spam around early boot and USB state changes.
 - **Suspend does not send deep standby (`0x11`)**: the DPU driver never pulses display `RESX` on resume, and sending `0x11` without it locks the shared die into SPI reload storms (`0xA1`/`0xFD`) with display flicker. Suspend just cancels work and masks the IRQ; resume does a full firmware download 50 ms after panel sleep-out.
 - **Not a wakeup source by default** (only with `aot_enable`), to avoid accidental wakes.
 
-## Himax `HX83102E` — Implemented, untested on hardware
+## Himax `HX83102E` — IC detect verified, FW upload awaiting re-test
 
 - `touchscreen@0` on `&spi2` CS0, `"himax,hx83102e-spi"`, SPI mode 3, 9.6 MHz.
-- Driver: [`himax_hx83102e_spi.c`](../linux/drivers/input/touchscreen/himax_hx83102e_spi.c), a new mainline-style zero-flash driver.
+- Driver: [`himax_hx83102e_spi.c`](../linux/drivers/input/touchscreen/himax_hx83102e_spi.c), a new mainline-style zero-flash driver. IC detection (`83102E rev 00`) is confirmed on hardware; full FW upload and touch reporting await re-test on a Himax panel after the `spi-sprd` TX-only fix.
 - Firmware is chosen from `lcd_name=` (unless DT `firmware-name` overrides it):
 
 | `lcd_name=` | Firmware |
