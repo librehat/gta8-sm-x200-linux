@@ -26,7 +26,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Feature | Status |
 | --- | --- |
 | eMMC | Working |
-| microSD | Not tested |
+| microSD | Working |
 | Physical Buttons | Working |
 | Display | Working |
 | Touchscreen | Working |
@@ -37,12 +37,12 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Camera | Not working |
 | Battery Monitoring | Working |
 | Charging | Working |
+| Fast Charging | Working |
 | USB OTG | Working |
 | USB Networking | Working |
 | Sensors | Not working |
 | Suspend / Deep Sleep | Working |
-| Fast Charging | Working |
-| Cellular / LTE (SM-X205) | Not working |
+| Cellular / LTE | Not working |
 
 ## Hardware Documentation
 
