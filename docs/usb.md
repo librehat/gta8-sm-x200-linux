@@ -6,7 +6,7 @@
 | :--- | :--- | :--- | :--- |
 | USB 2.0 PHY | `&hsphy` | [`phy-sprd-usb2.c`](../linux/drivers/phy/phy-sprd-usb2.c) | High-Speed (`D+`/`D-`) only, supplied by `&vddusb33` |
 | USB Controller | `&usb` (`0x5fff0000`) | [`sprd.c`](../linux/drivers/usb/musb/sprd.c) (`musb-sprd`) | Mentor `musb` in `dr_mode = "otg"` via `usb-role-switch` (`peripheral` default) |
-| Type-C / PD Controller | `&pmic_typec_pd` (`SC2730`) | [`sc27xx_pd.c`](../linux/drivers/usb/typec/tcpm/sc27xx_pd.c) | Dual-role data/power (`try-power-role = "sink"`), CC detection, 5 V / 1 A source PDO, 5 V / 2 A sink PDO |
+| Type-C / PD Controller | `&pmic_typec_pd` (`SC2730`) | [`sc27xx_pd.c`](../linux/drivers/usb/typec/tcpm/sc27xx_pd.c) | Dual-role data/power (`try-power-role = "sink"`), CC detection, 5 V / 1 A source PDO, 5 V / 2 A & 9 V / 1.67 A sink PDOs |
 | Host VBUS Supply | `&sgm4154x_otg_vbus` | [`sgm41542_charger.c`](../linux/drivers/power/supply/sgm41542_charger.c) | 5 V boost regulator on `&i2c4`, driven by `sc27xx_pd` in source/host mode |
 
 ### Peripheral Mode (ConfigFS Gadget)
@@ -49,3 +49,4 @@ Wired HDMI / DisplayPort output via the USB-C port is **not supported** in hardw
   - Honor the connector's `try-power-role` in `start_toggling()` and `set_cc()` so unplugging host peripherals clears any latched `Try.SRC` state and restores `Try.SNK` when reconnecting to a dual-role PC port.
   - Read 5-bit `typec_cc1_cal` / `typec_cc2_cal` efuse cells with `*val = 0` initialization so uninitialized stack bytes are not ORed into `SC27XX_TYPEC_RTRIM`.
   - Unlock `pd->lock` on `sc27xx_typec_irq()` error paths, mark `SC27XX_POWERED_CABLE` online, and skip 500 ms VBUS polling timeouts when VBUS is intentionally off or on during role transitions.
+  - Clear `SC27XX_TYPEC_PD_CONSTRUCT` (and `pd->constructed`) on Type-C detach and PD hard resets so re-attaching a PD charger cleanly renegotiates a fresh contract.

@@ -14,6 +14,7 @@ Both are TDDI parts with no flash: firmware lives in SRAM and is lost whenever t
 - **ESD work on an unbound workqueue, ratelimited checksum dumps**: avoids stalls and log spam around early boot and USB state changes.
 - **Suspend does not send deep standby (`0x11`)**: the DPU driver never pulses display `RESX` on resume, and sending `0x11` without it locks the shared die into SPI reload storms (`0xA1`/`0xFD`) with display flicker. Suspend just cancels work and masks the IRQ; resume does a full firmware download 50 ms after panel sleep-out.
 - **Not a wakeup source by default** (only with `aot_enable`), to avoid accidental wakes.
+- **`power_supply` notifier returns `NOTIFY_DONE`/`NOTIFY_OK`**: the downstream `nvt_charger_notifier_callback()` called `power_supply_get_by_name("usb")` and returned `-EINVAL` when absent, which sets `NOTIFY_STOP_MASK` and aborts the `power_supply_notifier` chain for downstream listeners such as `sgm41542_charger`. It now inspects the `power_supply` passed in the notifier (matching `sgm4154x-charger`), puts references in `nvt_charger_init()`, and never returns a negative errno.
 
 ## Himax `HX83102E` — IC detect verified, FW upload awaiting re-test
 

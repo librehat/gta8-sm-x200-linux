@@ -41,7 +41,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | USB Networking | Working |
 | Sensors | Not working |
 | Suspend / Deep Sleep | Working |
-| Fast Charging | Not working |
+| Fast Charging | Working |
 | Cellular / LTE (SM-X205) | Not working |
 
 ## Hardware Documentation
