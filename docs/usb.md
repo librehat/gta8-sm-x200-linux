@@ -1,17 +1,51 @@
-# USB Peripheral & Gadget Networking
+# USB Dual-Role (OTG Host & Peripheral Networking)
 
 ## Hardware
 
-- **PHY**: `&hsphy` (`phy-sprd-usb2`, `vddusb33`).
-- **Controller**: `&usb`, Mentor `musb` (`musb-sprd`), `dr_mode = "peripheral"`.
+| Component | Node | Driver | Notes |
+| :--- | :--- | :--- | :--- |
+| USB 2.0 PHY | `&hsphy` | [`phy-sprd-usb2.c`](../linux/drivers/phy/phy-sprd-usb2.c) | High-Speed (`D+`/`D-`) only, supplied by `&vddusb33` |
+| USB Controller | `&usb` (`0x5fff0000`) | [`sprd.c`](../linux/drivers/usb/musb/sprd.c) (`musb-sprd`) | Mentor `musb` in `dr_mode = "otg"` via `usb-role-switch` (`peripheral` default) |
+| Type-C / PD Controller | `&pmic_typec_pd` (`SC2730`) | [`sc27xx_pd.c`](../linux/drivers/usb/typec/tcpm/sc27xx_pd.c) | Dual-role data/power (`try-power-role = "sink"`), CC detection, 5 V / 1 A source PDO, 5 V / 2 A sink PDO |
+| Host VBUS Supply | `&sgm4154x_otg_vbus` | [`sgm41542_charger.c`](../linux/drivers/power/supply/sgm41542_charger.c) | 5 V boost regulator on `&i2c4`, driven by `sc27xx_pd` in source/host mode |
+
+### Peripheral Mode (ConfigFS Gadget)
+
 - **Gadget**: ConfigFS (RNDIS/ECM/NCM/ACM). The tablet is `172.16.42.1`; run [`tools/usbnet-up.sh`](../tools/usbnet-up.sh) on the host (`172.16.42.2`), then `ssh user@172.16.42.1` (rootfs) or `root@172.16.42.1` / telnet (initramfs).
-- **OTG host mode** is untested. The `usb_otg_vbus` / `sgm4154x-otg-vbus` regulators are already described for future work.
+
+### OTG Host Mode
+
+When a USB-C OTG adapter, hub, or peripheral is attached, `sc27xx_pd` detects `Rd` on CC, enables `&sgm4154x_otg_vbus`, and switches `&usb` to host mode via `usb-role-switch`. Supported peripheral classes:
+
+- **Mass storage (USB sticks / drives)**: Bulk-Only Transport (`USB_STORAGE`) and UASP (`USB_UAS`), SCSI disk/generic (`BLK_DEV_SD`, `CHR_DEV_SG`), and `vfat`, `exfat`, `ntfs3`, `iso9660` (Joliet/Rock Ridge/zISOFS), `udf`, `ext4` filesystems with UTF-8 NLS.
+- **Security keys (YubiKey)**: USB HID (`USB_HID`, `HID_GENERIC`, `HIDRAW`, `USB_HIDDEV`) for OTP/FIDO2/U2F and `usbfs` for CCID/smartcard access.
+- **Other common peripherals**: USB hubs, keyboards/mice/gamepads, USB audio DACs/headsets (`SND_USB_AUDIO`), USB-Ethernet (`AX8817X`, `AX88179_178A`, `RTL8152`, `CDCETHER`, `CDC_NCM`, `RNDIS_HOST`, etc.), UVC webcams, and USB serial adapters (`FTDI_SIO`, `CP210X`, `CH341`, `PL2303`, `USB_ACM`).
+
+### No Display Output via USB-C
+
+Wired HDMI / DisplayPort output via the USB-C port is **not supported** in hardware on `SM-X200` / `SM-X205`:
+
+- The USB-C receptacle only routes USB 2.0 `D+`/`D-` (to `&hsphy`) and `CC1`/`CC2` (to `&pmic_typec_pd`).
+- The SoC and board lack USB 3.x SuperSpeed TX/RX lanes, a DisplayPort TX controller, a USB-C Alt Mode mux/retimer, and any MHL/HDMI bridge IC.
+- Standard USB-C to HDMI/DisplayPort adapters and passive cables cannot output video (only software/USB-2.0 display dongles such as DisplayLink over USB 2.0 could theoretically transfer compressed frames over bulk endpoints).
 
 ## Quirks & Why the Patches Exist
 
+### USB2 PHY & MUSB Peripheral
+
 - **Keep the PHY trim register**: the UMS512 PHY table does a cold-boot clock/reset init but must leave the factory-calibrated trim register untouched instead of writing a generic value.
-- **No D+ pull-up before gadget bind**: `musb-sprd` must keep the soft-connect masked until ConfigFS has bound its functions. Connecting early makes the host fail with `device descriptor read/64`.
-- **DMA fixes**: TX/RX DMA sequencing, 36-bit addressing and the Unisoc EP0 FIFO erratum. `MUSB_G_NO_SKB_RESERVE` keeps RX buffers aligned, as the DMA engine stalls on unaligned addresses.
+- **No D+ pull-up before gadget bind**: `musb-sprd` must keep soft-connect masked until ConfigFS has bound its functions. Connecting early makes the host fail with `device descriptor read/64`.
+- **DMA fixes**: TX/RX DMA sequencing, 36-bit addressing, 4-byte address alignment bounce buffers, and the Unisoc EP0 FIFO erratum (`musb_dma_pause` around PIO FIFO reads/writes). `MUSB_G_NO_SKB_RESERVE` keeps RX buffers aligned, as the DMA engine stalls on unaligned addresses.
 - **No unconditional wakeup IRQ** at probe.
 - **`CONFIG_USB_G_SERIAL` disabled**: there is only one UDC, and a built-in legacy gadget grabs it before the ConfigFS gadget can bind.
-- **Tear down the gadget before gating clocks on suspend**: `musb_suspend()` masks IRQs before the glue suspend runs, so just dropping the role left `f_ncm`'s TX timeout hrtimer armed. It then touched gated MMIO and caused a synchronous external abort. Suspend now clears soft-connect, calls `musb_g_disconnect()` and flushes pending work/timers before `clk_disable_unprepare()`.
+- **Tear down the gadget before gating clocks on suspend**: `musb_suspend()` masks IRQs before the glue suspend runs, so just dropping the role left `f_ncm`'s TX timeout hrtimer armed, which then touched gated MMIO and caused a synchronous external abort. Suspend now clears soft-connect, calls `musb_g_disconnect()`, and flushes pending work/timers (including `gadget_work`) before `clk_disable_unprepare()`.
+
+### OTG Host Mode & Role Switching
+
+- **Host TX/RX DMA sequencing & alignment**: Unisoc SPRD DMA requires `MUSB_TXCSR` (`AUTOSET | DMAMODE | DMAENAB | MODE`) to be programmed before starting the DMA channel and cleared in order (`AUTOSET | DMAENAB` then `DMAMODE`) on completion/abort. Host RX lacks working `AUTOREQ` pre-programming, so it uses per-packet mode-0 DMA after `RXPKTRDY` and falls back to PIO for 0-byte ZLPs (`RXCOUNT == 0`). `musb_map_urb_for_dma()` always enforces 4-byte bounce buffers for `MUSB_DMA_SPRD`.
+- **OTG role-switch isolation & UDC linkage**: in `MUSB_OTG` mode, `musb_gadget_start()` / `musb_pullup()` / `musb_host_setup()` must not power on the PHY or assert `MUSB_POWER_SOFTCONN` while unplugged or in host mode; `sprd_otg_switch_set()` (serialized by `role_lock` and registered under the `musb-hdrc` controller device with `udc` set after `musb_init_controller()` finishes core/IRQ/host/gadget setup) solely owns PHY power, mode, session, and `softconnect` restoration, and exposes the UDC link to `usb-signaller`.
+- **`sc27xx_pd` reliability fixes**:
+  - Register `tcpm_port` before requesting PMIC Type-C/PD IRQs and handle `-EPROBE_DEFER` cleanly via `dev_err_probe()` + optional regulators (since `sgm41542_chg` on `i2c4` and `musb-sprd` may probe later), using `regulator_force_disable()` for any boot-enabled rail.
+  - Honor the connector's `try-power-role` in `start_toggling()` and `set_cc()` so unplugging host peripherals clears any latched `Try.SRC` state and restores `Try.SNK` when reconnecting to a dual-role PC port.
+  - Read 5-bit `typec_cc1_cal` / `typec_cc2_cal` efuse cells with `*val = 0` initialization so uninitialized stack bytes are not ORed into `SC27XX_TYPEC_RTRIM`.
+  - Unlock `pd->lock` on `sc27xx_typec_irq()` error paths, mark `SC27XX_POWERED_CABLE` online, and skip 500 ms VBUS polling timeouts when VBUS is intentionally off or on during role transitions.

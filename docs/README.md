@@ -11,7 +11,7 @@ Each document describes the hardware, the quirks and gotchas, and *why* the down
 | Boot, SoC, Watchdog & Ramoops | [`boot.md`](boot.md) | `LK` handoff, `reloc.S`, `dtbo-noop`, `sc27xx_wdt`, `sc27xx-poweroff`, `ramoops` | Working |
 | CPUFreq & Hardware DVFS | [`cpufreq-and-dvfs.md`](cpufreq-and-dvfs.md) | `sprd-ums512-cpufreq`, `i2c-sprd-hw`, `fan53555`, EAS | Working |
 | Storage (eMMC & microSD) | [`storage.md`](storage.md) | `sdhci-sprd` | eMMC working; microSD untested |
-| USB Peripheral Networking | [`usb.md`](usb.md) | `musb-sprd`, `phy-sprd-usb2`, ConfigFS gadget | Working (OTG host untested) |
+| USB Dual-Role (OTG Host & Peripheral) | [`usb.md`](usb.md) | `musb-sprd`, `phy-sprd-usb2`, `sc27xx_pd`, ConfigFS gadget | Working |
 | Display & GPU | [`display-and-gpu.md`](display-and-gpu.md) | `ums512_dpu_kms`, `panfrost` | Working |
 | Touchscreen & Buttons | [`touchscreen.md`](touchscreen.md) | `nt36xxx`, `himax_hx83102e_spi`, `gpio-keys` | Working (Himax untested) |
 | Battery & Charging | [`battery-and-charging.md`](battery-and-charging.md) | `sc27xx_fuel_gauge`, `sgm41542_charger` | Working |

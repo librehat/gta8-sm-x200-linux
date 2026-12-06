@@ -37,7 +37,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Camera | Not working |
 | Battery Monitoring | Working |
 | Charging | Working |
-| USB OTG | Not working |
+| USB OTG | Working |
 | USB Networking | Working |
 | Sensors | Not working |
 | Suspend / Deep Sleep | Working |
@@ -51,7 +51,7 @@ Subsystem notes, bring-up architecture, and SM-X200 / SM-X205 hardware/driver qu
 - [Boot, SoC Platform, Watchdog & Ramoops](docs/boot.md)
 - [CPUFreq & Hardware DVFS](docs/cpufreq-and-dvfs.md)
 - [Storage (eMMC & microSD)](docs/storage.md)
-- [USB Peripheral & Gadget Networking](docs/usb.md)
+- [USB Dual-Role (OTG Host & Peripheral)](docs/usb.md)
 - [Display & GPU](docs/display-and-gpu.md)
 - [Touchscreen & Physical Buttons](docs/touchscreen.md)
 - [Battery Monitoring & Charging](docs/battery-and-charging.md)
