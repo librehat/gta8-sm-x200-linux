@@ -40,7 +40,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Fast Charging | Working |
 | USB OTG | Working |
 | USB Networking | Working |
-| Sensors | Not working |
+| Sensors | Working |
 | Suspend / Deep Sleep | Working |
 | Cellular / LTE | Not working |
 

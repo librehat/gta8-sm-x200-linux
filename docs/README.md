@@ -18,4 +18,4 @@ Each document describes the hardware, the quirks and gotchas, and *why* the down
 | Wi-Fi (`UWE5622`) | [`wifi.md`](wifi.md) | `uwe5622_bsp_sdio`, `sprdwl_ng` | Working |
 | Bluetooth (`UWE5622`) | [`bluetooth.md`](bluetooth.md) | `sprdbt_tty`, `hci_uart`, `sprd-bt-attach` | Working |
 | Audio (`AGDSP` + Quad `AW88266A`) | [`audio.md`](audio.md) | `sprd-agdsp`, `vbc-v4-dsp`, `sc2730`, `aw88261`, UCM2 | Working (3.5 mm jack auto-detect pending) |
-| Sensors (`PMSYS` Hub & Hall) | [`sensors.md`](sensors.md) | `sprd_pmsys`, `sprd_sipc`, `sprd_shub`, `gpio-keys` (`SW_LID`) | Hall working; `PMSYS` sensors blocked (`TrustOS`) |
+| Sensors (Hall & I2C IIO) | [`sensors.md`](sensors.md) | `gpio-keys` (`SW_LID`), `i2c-sprd`, `bmi323`, `qmc6308`, `ltrf216a`, `stk3310` | Working |
