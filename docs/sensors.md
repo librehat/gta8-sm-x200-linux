@@ -21,9 +21,9 @@ Userspace (`iio-sensor-proxy`) reads `/sys/bus/iio/devices/iio:device*` directly
 ## Direct AP I2C Routing (`&i2c0`)
 
 ### Pinmux switching (`PIN_CTRL_REGS + 0x18`)
-- At boot, `PIN_CTRL_REGS` (`0x32450000 + 0x18`) holds `0x00197040`, connecting the sensor hub I2C pads to the Cortex-M4 (`SP_I2C0`) while `AP_I2C0` (`0x70300000`) points to cameras.
-- Writing `[11:0] = 0x101` (`0x00197101`, identical to Samsung LK's `sprd_sensor_get_id_name()`) switches those sensor pads directly onto `AP_I2C0` at 100 kHz.
-- [`i2c-sprd.c`](../linux/drivers/i2c/busses/i2c-sprd.c) reads optional `sprd,syscon-pin-ctrl` and `sprd,pin-mux-cfg = <reg mask val>` properties in `sprd_i2c_probe()` and applies the mux in `sprd_i2c_enable()` so runtime/system resume restores routing automatically.
+- At boot, `PIN_CTRL_REGS` (`0x32450000 + 0x18`) holds `0x00197040`, connecting the sensor hub I2C pads to the Cortex-M4 (`SP_I2C0`) while `AP_I2C0` (`0x70300000`) points to cameras (`0x040`).
+- Writing `[11:0] = 0x101` (`0x00197101`, identical to Samsung LK's `sprd_sensor_get_id_name()`) switches `AP_I2C0` directly onto the sensor pads (`SCL2/SDA2`).
+- [`ums512.dtsi`](../linux/arch/arm64/boot/dts/sprd/ums512.dtsi) and [`ums512-samsung-gta8.dts`](../linux/arch/arm64/boot/dts/sprd/ums512-samsung-gta8.dts) wrap `&i2c0` with an `i2c-mux` controlled by `mmio-mux` (`&i2c0_mux` on `PIN_CTRL_REGS + 0x18`), dynamically switching `&i2c0` between cameras (`i2c@40` → `i2c-6`) and IIO sensors (`i2c@101` → `i2c-7`) on each transfer and across runtime/system resume.
 
 ### Sensor variants & downstream patches
 - **Bosch `BMI320` (`0x69`):** Stock `prodnv/sensorhub/shub_fw_accelerometer_bmi320` and `shub_fw_gyroscope_bmi320` confirm Bosch `BMI320` uses the `BMI323` register map (`0x00` chip ID with 2 I2C dummy bytes) but reports chip ID `0x41` instead of `0x43`. [`bmi323.h`](../linux/drivers/iio/imu/bmi323/bmi323.h), [`bmi323_core.c`](../linux/drivers/iio/imu/bmi323/bmi323_core.c), and [`bmi323_i2c.c`](../linux/drivers/iio/imu/bmi323/bmi323_i2c.c) add `bosch,bmi320` and accept both `0x43` and `0x41`.

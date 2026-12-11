@@ -19,3 +19,4 @@ Each document describes the hardware, the quirks and gotchas, and *why* the down
 | Bluetooth (`UWE5622`) | [`bluetooth.md`](bluetooth.md) | `sprdbt_tty`, `hci_uart`, `sprd-bt-attach` | Working |
 | Audio (`AGDSP` + Quad `AW88266A`) | [`audio.md`](audio.md) | `sprd-agdsp`, `vbc-v4-dsp`, `sc2730`, `aw88261`, UCM2 | Working (3.5 mm jack auto-detect pending) |
 | Sensors (Hall & I2C IIO) | [`sensors.md`](sensors.md) | `gpio-keys` (`SW_LID`), `i2c-sprd`, `bmi323`, `qmc6308`, `ltrf216a`, `stk3310` | Working |
+| Camera (`GC08A3` + `CN3927V` AF) | [`camera.md`](camera.md) | `sprd-camsys`, `gc08a3`, `dw9714`, `libcamera` SoftISP, `plasma-camera` | Rear working; front pending |
