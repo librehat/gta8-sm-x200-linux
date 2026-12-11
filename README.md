@@ -34,7 +34,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | Audio | Working |
 | Wi-Fi | Working |
 | Bluetooth | Working |
-| Camera | Not working |
+| Camera | Partial |
 | Battery Monitoring | Working |
 | Charging | Working |
 | Fast Charging | Working |
@@ -46,15 +46,4 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 
 ## Hardware Documentation
 
-Subsystem notes, bring-up architecture, and SM-X200 / SM-X205 hardware/driver quirks are documented under [`docs/`](docs/README.md):
-
-- [Boot, SoC Platform, Watchdog & Ramoops](docs/boot.md)
-- [CPUFreq & Hardware DVFS](docs/cpufreq-and-dvfs.md)
-- [Storage (eMMC & microSD)](docs/storage.md)
-- [USB Dual-Role (OTG Host & Peripheral)](docs/usb.md)
-- [Display & GPU](docs/display-and-gpu.md)
-- [Touchscreen & Physical Buttons](docs/touchscreen.md)
-- [Battery Monitoring & Charging](docs/battery-and-charging.md)
-- [Wi-Fi (`UWE5622` / `SC2355`)](docs/wifi.md)
-- [Bluetooth 5.0 (`UWE5622`)](docs/bluetooth.md)
-- [Audio](docs/audio.md)
+Subsystem notes, bring-up architecture, and SM-X200 / SM-X205 hardware/driver quirks are documented under [`docs/`](docs/README.md).
