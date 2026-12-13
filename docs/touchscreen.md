@@ -1,8 +1,8 @@
 # Touchscreen & Physical Buttons
 
-Samsung ships two TDDI panel/touch combos. Both share `&spi2`, reset `&ap_gpio 145` and IRQ `&eic_async 0`, so each driver checks `lcd_name=` on the kernel command line and returns `-ENODEV` **before touching the shared GPIOs** if its panel is not fitted.
+Samsung ships three TDDI panel/touch combos. All share `&spi2`, reset `&ap_gpio 145` and IRQ `&eic_async 0`, so each driver checks `lcd_name=` on the kernel command line and returns `-ENODEV` **before touching the shared GPIOs** if its panel is not fitted.
 
-Both are TDDI parts with no flash: firmware lives in SRAM and is lost whenever the display side resets. The drivers therefore re-download firmware on every resume, and the firmware has to be in the **initramfs** (probe happens there) as well as the rootfs. [`firmware-samsung-gta8/APKBUILD`](../pmaports/device/testing/firmware-samsung-gta8/APKBUILD) installs the blobs to `/usr/lib/firmware/` and lists them in a `mkinitfs` `.files` entry.
+All three are TDDI parts with no flash: firmware lives in SRAM and is lost whenever the display side resets. The drivers therefore re-download firmware on every resume, and the firmware has to be in the **initramfs** (probe happens there) as well as the rootfs. [`firmware-samsung-gta8/APKBUILD`](../pmaports/device/testing/firmware-samsung-gta8/APKBUILD) installs the blobs to `/usr/lib/firmware/` and lists them in a `mkinitfs` `.files` entry.
 
 ## Novatek `NT36523B` — Working
 
@@ -31,6 +31,13 @@ Both are TDDI parts with no flash: firmware lives in SRAM and is lost whenever t
 
 - Firmware is requested asynchronously and retried (every 2 s, up to 12×) so it can still load after `switch_root`. The upload is CRC-checked and the image is cached in RAM for reloads on resume.
 - Like Novatek, suspend sends no standby command; resume reloads SRAM 50 ms after panel sleep-out.
+
+## FocalTech `FT8201AB` (BOE) — Pending hardware verification
+
+- `touchscreen@2` on `&spi2` CS2, `"focaltech,ft8201ab-spi"`, SPI mode 0, 6 MHz, `lcd_name=lcd_ft8201ab_boe_boe_mipi_hdp`, firmware `focaltech_ts_fw_boe.bin`.
+- Driver: [`focaltech_ft8201ab_spi.c`](../linux/drivers/input/touchscreen/focaltech_ft8201ab_spi.c), a mainline-style zero-flash SPI driver using FocalTech's SPI v2 framing (with CRC-16/KERMIT read checks) and PRAM host-download with AL2-FCS ECC verification.
+- **Why `edt-ft5x06` does not apply**: mainline `edt-ft5x06` only supports I2C controllers, whereas Samsung wires the `FT8201AB` TDDI on `&spi2` with zero-flash PRAM boot rather than I2C.
+- Like Himax and Novatek, firmware is requested asynchronously (retried every 2 s, up to 12×) and cached in RAM. The IRQ handler detects `0xEF` SRAM loss and reloads PRAM if the chip dropped back to ROM boot; suspend sends no standby command and resume reloads firmware 50 ms after panel sleep-out.
 
 ## Physical Buttons (`gpio-keys`) — Working
 

@@ -13,7 +13,7 @@ Each document describes the hardware, the quirks and gotchas, and *why* the down
 | Storage (eMMC & microSD) | [`storage.md`](storage.md) | `sdhci-sprd` | Working |
 | USB Dual-Role (OTG Host & Peripheral) | [`usb.md`](usb.md) | `musb-sprd`, `phy-sprd-usb2`, `sc27xx_pd`, ConfigFS gadget | Working |
 | Display & GPU | [`display-and-gpu.md`](display-and-gpu.md) | `ums512_dpu_kms`, `panfrost` | Working |
-| Touchscreen & Buttons | [`touchscreen.md`](touchscreen.md) | `nt36xxx`, `himax_hx83102e_spi`, `gpio-keys` | Working |
+| Touchscreen & Buttons | [`touchscreen.md`](touchscreen.md) | `nt36xxx`, `himax_hx83102e_spi`, `focaltech_ft8201ab_spi`, `gpio-keys` | Working (`FT8201AB` pending HW test) |
 | Battery & Charging | [`battery-and-charging.md`](battery-and-charging.md) | `sc27xx_fuel_gauge`, `sgm41542_charger` | Working |
 | Wi-Fi (`UWE5622`) | [`wifi.md`](wifi.md) | `uwe5622_bsp_sdio`, `sprdwl_ng` | Working |
 | Bluetooth (`UWE5622`) | [`bluetooth.md`](bluetooth.md) | `sprdbt_tty`, `hci_uart`, `sprd-bt-attach` | Working |

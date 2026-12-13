@@ -24,7 +24,7 @@
 #   dtbo-noop.img                          tools/dtbo-noop.dts as flashable dtbo
 #
 #   uwe5622/                               --pull-wireless: wcnmodem.bin & INIs
-#   touchscreen/                           --pull-touchscreen: nt36523b*.bin, hx83102e*.bin
+#   touchscreen/                           --pull-touchscreen: nt36523b*.bin, hx83102e*.bin, focaltech_ts_fw_*.bin
 #   audio/                                 --pull-audio: aw882xx_pid_*_acf.bin
 #
 # usage: extract-firmware.sh [--pull | --ap AP_*.tar.md5]
@@ -224,7 +224,10 @@ pull_touchscreen() {
 		/vendor/firmware/hx83102e*.bin \
 		/vendor/etc/firmware/hx83102e*.bin \
 		/vendor/firmware_mnt/hx83102e*.bin \
-		/vendor/firmware/Himax*.bin; do
+		/vendor/firmware/Himax*.bin \
+		/vendor/firmware/focaltech_ts_fw_*.bin \
+		/vendor/etc/firmware/focaltech_ts_fw_*.bin \
+		/vendor/firmware_mnt/focaltech_ts_fw_*.bin; do
 		for path in $(adb shell "ls -1 $f 2>/dev/null" | tr -d '\r'); do
 			dst="$tdir/$(basename "$path")"
 			found=1
@@ -235,7 +238,7 @@ pull_touchscreen() {
 		done
 	done
 	if [ "$found" = 0 ]; then
-		warn "no nt36523b*.bin or hx83102e*.bin found under /vendor on device"
+		warn "no nt36523b*.bin, hx83102e*.bin, or focaltech_ts_fw_*.bin found under /vendor on device"
 	else
 		log "touchscreen firmware staged in $tdir"
 	fi
