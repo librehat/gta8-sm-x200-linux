@@ -16,10 +16,10 @@ Both are TDDI parts with no flash: firmware lives in SRAM and is lost whenever t
 - **Not a wakeup source by default** (only with `aot_enable`), to avoid accidental wakes.
 - **`power_supply` notifier returns `NOTIFY_DONE`/`NOTIFY_OK`**: the downstream `nvt_charger_notifier_callback()` called `power_supply_get_by_name("usb")` and returned `-EINVAL` when absent, which sets `NOTIFY_STOP_MASK` and aborts the `power_supply_notifier` chain for downstream listeners such as `sgm41542_charger`. It now inspects the `power_supply` passed in the notifier (matching `sgm4154x-charger`), puts references in `nvt_charger_init()`, and never returns a negative errno.
 
-## Himax `HX83102E` — IC detect verified, FW upload awaiting re-test
+## Himax `HX83102E` — Working
 
 - `touchscreen@0` on `&spi2` CS0, `"himax,hx83102e-spi"`, SPI mode 3, 9.6 MHz.
-- Driver: [`himax_hx83102e_spi.c`](../linux/drivers/input/touchscreen/himax_hx83102e_spi.c), a new mainline-style zero-flash driver. IC detection (`83102E rev 00`) is confirmed on hardware; full FW upload and touch reporting await re-test on a Himax panel after the `spi-sprd` TX-only fix.
+- Driver: [`himax_hx83102e_spi.c`](../linux/drivers/input/touchscreen/himax_hx83102e_spi.c), a mainline-style zero-flash driver verified on hardware (`83102E rev 00`, firmware upload and touch reporting).
 - Firmware is chosen from `lcd_name=` (unless DT `firmware-name` overrides it):
 
 | `lcd_name=` | Firmware |
