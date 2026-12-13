@@ -32,8 +32,10 @@ Shared PMIC LDO rails are pinned to exact voltages in [`ums512-samsung-gta8.dts`
 
 - **Dynamic `AP_I2C0` multiplexing:** `&i2c0_mux` (`mmio-mux`) drives `i2c-mux` over `&i2c0` in [`ums512.dtsi`](../linux/arch/arm64/boot/dts/sprd/ums512.dtsi) and [`ums512-samsung-gta8.dts`](../linux/arch/arm64/boot/dts/sprd/ums512-samsung-gta8.dts), letting camera probing/VCM I2C on `i2c@40` (`i2c-6`) coexist cleanly with direct IIO sensors on `i2c@101` (`i2c-7`).
 - **MM clocks & resets:**
-  - [`ums512-clk.c`](../linux/drivers/clk/sprd/ums512-clk.c) chains `isppll` from `&isppll_gate.common.hw` rather than raw `ext-26m` so `CLK_ISPPLL_468M` is gated on properly and never leaves MM consumers clocked at `0 Hz` (which hangs AXI during `isp`/`camsys` probe).
+  - [`ums512-clk.c`](../linux/drivers/clk/sprd/ums512-clk.c) chains `isppll` from `&isppll_gate.common.hw` rather than raw `ext-26m` so `CLK_ISPPLL_468M` is gated on properly and never leaves MM consumers clocked at `0 Hz` (which hangs AXI during `isp`/`camsys` probe), and saves/restores `mm_clk` (`0x20..0x54`) and `mm_gate` (`0x00`, `0x08`) registers across `PD_MM` power-off so MM clock parents and gate bits survive deep sleep.
   - [`ums512.dtsi`](../linux/arch/arm64/boot/dts/sprd/ums512.dtsi) parents `CLK_MM_AHB` on `CLK_TWPLL_153M6`, `CLK_MM_MTX` on `CLK_TWPLL_512M`, and `CLK_ISP` on `CLK_TWPLL_512M`, and adds MM AHB reset lines and gate parents.
+- **IOMMU suspend/resume (`sprd-iommu`):**
+  - [`sprd-iommu.c`](../linux/drivers/iommu/sprd-iommu.c) implements system suspend/resume (`DEFINE_SIMPLE_DEV_PM_OPS`) to disable `iommu_dcam`/`iommu_isp` and their gate clocks on suspend, and re-enable clocks, reprogram attached domain registers (`FIRST_PPN`, `FIRST_VPN`, `VPN_RANGE`, `DEFAULT_PPN`, `CFG`), and flush the TLB on resume so MM-domain IOMMU accesses after deep sleep do not trigger `SError` bus faults.
 - **`sprd-camsys` UMS512 adaptation:**
   - [`hw-ums512.c`](../linux/drivers/media/platform/sprd/camsys/hw-ums512.c) adds UMS512 CSI/DCAM glue with `CAMSYS_CSI_2LANE`, 2-lane CSI1 (`sprd_csi1`), and fixed 1:1 `CSI0→DCAM0` / `CSI1→DCAM1` linking.
   - `sprd_csi_set_fmt()` and `sprd_dcam_set_fmt()` write back active pad formats so `libcamera` format propagation matches the configured sensor `SRGGB10_1X10` format (`1632×1224` or `3264×2448`).
@@ -45,7 +47,7 @@ Shared PMIC LDO rails are pinned to exact voltages in [`ums512-samsung-gta8.dts`
 - **Hardware ISP (`sprd-isp`):**
   - [`isp-hw-ums512.c`](../linux/drivers/media/platform/sprd/isp/isp-hw-ums512.c) adds ISP2.6 register init and per-context format setup (`ISP_BP_*_PIXEL_RDY` bypass bits in `ISP_CFG_PARAMETER`, `ISP_ARBITER_ENDIAN_COMM`, `ISP_COMMON_SHADOW_CTRL_CH0`, per-context `ISP_INT_ALL_DONE_CTRL`, pipeline dispatch/timing defaults, and store shadow/read control `ISP_STORE_READ_CTRL`/`ISP_STORE_SHADOW_CLR*` in `ums512_isp_cfg_map`). Without `ISP_BP_*_PIXEL_RDY`, offline M2M stalls waiting for online pixel-ready handshakes and never asserts `ISP_IRQ_ALL_DONE`.
   - [`isp-hw-ums9230.c`](../linux/drivers/media/platform/sprd/isp/isp-hw-ums9230.c) writes `ISP_CFG0_BUF`/`ISP_CFG1_BUF` before enabling `ISP_CFG_PARAMETER`, re-runs `init_regs()` after hardware reset in `sprd_isp_hw_stop()`, and logs `ISP_IRQ_CFG_ERR`/`ISP_IRQ_MMU_ERR`/`ISP_IRQ_AXI_TIMEOUT`.
-  - [`isp.c`](../linux/drivers/media/platform/sprd/isp/isp.c) allocates persistent IRQ names via `devm_kasprintf()`, requests IRQs after enabling clocks with pending `ISP_INT_CLR0` cleared before `ISP_INT_EN0`, checks `ctx->cfg_dma_addr` alignment, and stops hardware in `sprd_isp_try_stop()` once no context is streaming so `STREAMOFF` never deadlocks.
+  - [`isp.c`](../linux/drivers/media/platform/sprd/isp/isp.c) allocates persistent IRQ names via `devm_kasprintf()`, requests IRQs after enabling clocks with pending `ISP_INT_CLR0` cleared before `ISP_INT_EN0`, checks `ctx->cfg_dma_addr` alignment, stops hardware in `sprd_isp_try_stop()` once no context is streaming so `STREAMOFF` never deadlocks, and wires `SET_SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)` so active ISP contexts suspend and re-run `init_regs()` on resume.
 
 ---
 
