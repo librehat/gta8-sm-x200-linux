@@ -23,7 +23,13 @@ LK starts the `SC2730` watchdog before jumping to Linux; if nothing services it,
 
 ## Kernel Command Line
 
-[`kernel-cmdline.conf`](../pmaports/device/testing/device-samsung-gta8/kernel-cmdline.conf) sets `cma=256M` for DPU scanout buffers. `clk_ignore_unused` / `pd_ignore_unused` are **not** needed: clock runtime PM and correct gating of SDIO/eMMC `2x_enable` and `mm` clocks keep in-use domains alive while letting `PD_MM` and `PD_AP_SYS` power off (required for deep sleep).
+[`kernel-cmdline.conf`](../pmaports/device/testing/device-samsung-gta8/kernel-cmdline.conf) sets `cma=256M` for DPU scanout buffers and `loglevel=4` so routine `pr_info` logs remain in `dmesg`/`ramoops` without stalling synchronous `ttyS1` UART output. `clk_ignore_unused` / `pd_ignore_unused` are **not** needed: clock runtime PM and correct gating of SDIO/eMMC `2x_enable` and `mm` clocks keep in-use domains alive while letting `PD_MM` and `PD_AP_SYS` power off (required for deep sleep).
+
+## Memory & Scheduling Tuning
+
+- **`CONFIG_NR_CPUS=8`**: trims per-CPU and `cpumask_t` allocations to the 8-core SoC.
+- **MGLRU & THP**: `CONFIG_LRU_GEN_ENABLED=y` improves page reclaim under 4 GiB memory pressure, and `CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y` avoids `ShmemHugePages` bloat from eager `always` allocations.
+- **ZRAM**: [`deviceinfo`](../pmaports/device/testing/device-samsung-gta8/deviceinfo) sets `deviceinfo_zram_swap_algo="lz4"` for faster swap compression/decompression than `zstd`.
 
 ## Reserved Memory
 

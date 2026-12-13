@@ -13,7 +13,7 @@ Unlike `UMS9230` (which scales CPUs through TrustZone SMC calls), `UMS512` uses 
 | Little + SCU rail (CPU0–5) | `vddcpu` (`SC2730` `DCDC_CPU0`) | `sc2730-regulator` | Written by hardware over ADI |
 | Speed bin | `cache_efuse: nvmem@804` | `nvmem-rmem` | `scu`, `cluster0`, `cluster1` bin cells |
 
-EAS is enabled (`dynamic-power-coefficient` 110 for A55, 520 for A75) with `schedutil` and `cpufreq_cooling`.
+EAS is enabled (`capacity-dmips-mhz` 448 for A55 / 1024 for A75, `dynamic-power-coefficient` 110 / 520) with `schedutil`, `cpufreq_cooling`, and `UCLAMP_TASK`. [`20-gta8-uclamp.conf`](../pmaports/device/testing/device-samsung-gta8/20-gta8-uclamp.conf) sets `uclamp_min=384` on `user@.service` so interactive Plasma/Qt apps launch on the big cluster (`CPU6–7`) immediately instead of ramping slowly on A55.
 
 ## OPPs
 
@@ -32,9 +32,10 @@ The driver checks for a `"T618"` efuse string and reads the per-cluster bin (1 =
   - Reads need a ~2 µs delay after `ARM_RD_CMD` so the command reaches the 26 MHz domain.
   - Big-cluster transitions take the I2C root-adapter lock so DVFS writes do not collide with Linux accesses to `i2c-5`.
   - Clock gating for suspend is done in **syscore** ops, not `suspend_noirq`: the big cores are only powered off (PSCI `CPU_OFF`) after `noirq`, and the hardware blocks that power-down until its last `aon_i2c0` write completes. Gating earlier hangs suspend.
+- **Per-cluster `fast_switch` & rate limits**: cluster 0 (`policy0`) updates `CPUDVFS_LIT_WORK_IDX` with a single MMIO write under a `raw_spinlock_t`, so it supports `fast_switch` (no `sugov:0` RT kthread or IRQ-work IPI storm) with a `1 ms` `transition_delay_us`. Cluster 1 (`policy6`) takes the `aon_i2c0` root-adapter lock and `udelay(50)` under a mutex, so it uses the `schedutil` worker thread with a `4 ms` `transition_delay_us` to avoid thrashing and mid-launch frequency sag.
 - **SCU shares `vddcpu`**: the SCU scales with `policy6`, so `vddcpu` can go to 1050 mV while the little cores are slow. Expected, not a bug.
 - **Idle voltage parking**: with `DFS_IDLE_DISABLE` set, the hardware parks the big rail at 1050 mV (not 750 mV) when both big cores are power-collapsed, avoiding wakeup brownouts.
-- **"Inefficient" OPPs**: on Bin 2, 614.4/768/962/1144 MHz share one voltage, so the Energy Model marks the lowest ones inefficient; `schedutil` floors at 962 MHz in normal use. The low OPPs are still used for `suspend_freq` and thermal cooling.
+- **"Inefficient" OPPs**: on Bin 2, 614.4/768/962/1144 MHz share one voltage, so the Energy Model marks the lowest ones inefficient; `schedutil` floors at 1144 MHz in normal use. The low OPPs are still used for `suspend_freq` and thermal cooling.
 - **GPU/modem rails left alone**: only `dcdc-cpu0`/`dcdc-cpu1` hardware tuning is enabled, so `panfrost` keeps exclusive control of `vddgpu`.
 - **Suspend/resume**:
   - `top-dvfs-clk` is toggled in normal system-sleep ops, because the clock controller's runtime PM is disabled during `noirq` and `clk_prepare_enable()` there returns `-EACCES`.

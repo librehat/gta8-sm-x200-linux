@@ -26,7 +26,7 @@ Bringing up DSI from scratch would need a per-vendor init sequence for every pan
 ## GPU (Mali-G52 MP2 / `panfrost`)
 
 - `&gpu` (`"sprd,ums512-mali"`, `mali-supply = <&vddgpu>`) with Mesa `panfrost`.
-- DVFS: 5 OPPs, 384–850 MHz at 700–800 mV, via Panfrost devfreq.
+- DVFS: 5 OPPs, 384–850 MHz at 700–800 mV, via Panfrost devfreq (`99-samsung-gta8-gpu-devfreq.rules` lowers `polling_interval` to `20 ms` for faster ramp-up).
 
 ### Why the patches exist
 - **Power domains & clock runtime PM** (`pmdomain-sprd`, `ums512-clk`): lets `PD_MM` turn off when idle. `gpu_top` stays powered across runtime idle because `sprd_pmu` power transitions take ~50 ms and would lose the `gpu_clk` mux/divider state; Panfrost's own runtime PM still gates the Mali cores.
