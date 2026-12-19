@@ -22,6 +22,7 @@ TS_DIR="$ROOT/firmware/touchscreen"
 AUDIO_DIR="$ROOT/firmware/audio"
 FW_STAGE="$ROOT/firmware/.pkg-stage"
 DTBO_IMG="$ROOT/firmware/dtbo-noop.img"
+DEFAULT_USER="user"
 DEFAULT_PASSWORD="147147"
 
 trap 'rm -rf "$FW_STAGE"' EXIT
@@ -118,6 +119,13 @@ cmd_install() {
 	fi
 	install_cmd+=("${INSTALL_ARGS[@]}")
 
+	local cur_user
+	cur_user="$(pmbootstrap config user)"
+	if [ "$cur_user" != "$DEFAULT_USER" ]; then
+		log "setting pmbootstrap user from '$cur_user' to '$DEFAULT_USER'"
+		pmbootstrap config user "$DEFAULT_USER"
+	fi
+
 	# Upgrade any existing rootfs chroot first so stale packages (e.g. older
 	# postmarketos-base-ui) do not drop newly split dependencies like
 	# systemd-logind across pmbootstrap install, and prune unwanted cellular
@@ -138,6 +146,12 @@ cmd_install() {
 			done
 			if [ -n "$del_pkgs" ]; then
 				apk del --no-interactive $del_pkgs
+			fi
+			old_user="$(awk -F: '\''$3 == 10000 { print $1; exit }'\'' /etc/passwd)"
+			if [ -n "$old_user" ] && [ "$old_user" != "'"$DEFAULT_USER"'" ]; then
+				echo "Replacing existing UID 10000 user ($old_user) with '"$DEFAULT_USER"'"
+				deluser --remove-home "$old_user"
+				delgroup "$old_user" 2>/dev/null || true
 			fi
 		'
 	fi
@@ -186,6 +200,11 @@ run_heimdall() {
 	if [ "$flash_rootfs" = 1 ]; then
 		rootfs_img="$(readlink -f "$EXPORT_DIR/samsung-gta8.img")"
 		[ -s "$rootfs_img" ] || die "missing or empty rootfs image: $rootfs_img"
+		local rootfs_size
+		rootfs_size="$(stat -Lc%s "$rootfs_img")"
+		if [ "$rootfs_size" -ge 4294967296 ]; then
+			die "rootfs image is ${rootfs_size} bytes (>= 4 GiB); Heimdall/Odin truncates files >= 4 GiB — rebuild with deviceinfo_flash_sparse=\"true\" (./tools/flash-gta8.sh build)"
+		fi
 		args+=(--userdata "$rootfs_img")
 	fi
 
