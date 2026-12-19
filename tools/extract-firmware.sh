@@ -23,9 +23,9 @@
 #   device_live.{dtb,dts}                  live FDT, device identifiers masked
 #   dtbo-noop.img                          tools/dtbo-noop.dts as flashable dtbo
 #
-#   uwe5622/                               --pull-wireless: wcnmodem.bin & INIs
-#   touchscreen/                           --pull-touchscreen: nt36523b*.bin, hx83102e*.bin, focaltech_ts_fw_*.bin
-#   audio/                                 --pull-audio: aw882xx_pid_*_acf.bin
+#   uwe5622/                               --ap or --pull-wireless: wcnmodem.bin & INIs
+#   touchscreen/                           --ap or --pull-touchscreen: nt36523b*.bin, hx83102e*.bin, focaltech_ts_fw_*.bin
+#   audio/                                 --ap or --pull-audio: aw882xx_pid_*_acf.bin
 #
 # usage: extract-firmware.sh [--pull | --ap AP_*.tar.md5]
 #                            [--pull-wireless] [--pull-touchscreen] [--pull-audio]
@@ -116,18 +116,227 @@ pull_adb() {
 }
 
 unpack_ap() {
-	need tar lz4
+	need tar
 	[ -f "$AP" ] || die "$AP not found"
 	mkdir -p "$IN"
-	local p dst
+	local members p dst
+	members=$(tar -tf "$AP")
 	for p in boot recovery dtbo; do
 		dst="$IN/$p-device-backup.img"
 		skip "$dst" && continue
-		log "unpacking $p.img.lz4 from $(basename "$AP")"
-		tar -xOf "$AP" "$p.img.lz4" | lz4 -dc >"$TMP/$p.img"
+		if grep -qxF "$p.img.lz4" <<<"$members"; then
+			need lz4
+			log "unpacking $p.img.lz4 from $(basename "$AP")"
+			tar -xOf "$AP" "$p.img.lz4" | lz4 -dc >"$TMP/$p.img"
+		elif grep -qxF "$p.img" <<<"$members"; then
+			log "unpacking $p.img from $(basename "$AP")"
+			tar -xOf "$AP" "$p.img" >"$TMP/$p.img"
+		else
+			die "$p.img[.lz4] not found in $(basename "$AP")"
+		fi
 		mv "$TMP/$p.img" "$dst"
 	done
 	warn "AP packages carry no live FDT; device_live.* comes from $LIVE if present"
+	unpack_ap_firmware "$members"
+}
+
+unpack_ap_firmware() {
+	local members=$1 wdir="$OUT/uwe5622" tdir="$OUT/touchscreen" adir="$OUT/audio"
+	local dst mem
+	mkdir -p "$wdir" "$tdir" "$adir"
+
+	dst="$wdir/wcnmodem.bin"
+	if ! skip "$dst"; then
+		for mem in EXEC_KERNEL_IMAGE.bin.lz4 EXEC_KERNEL_IMAGE.bin wcnmodem.bin.lz4 wcnmodem.bin; do
+			if grep -qxF "$mem" <<<"$members"; then
+				log "unpacking $mem from $(basename "$AP") -> uwe5622/wcnmodem.bin"
+				if [[ "$mem" == *.lz4 ]]; then
+					need lz4
+					tar -xOf "$AP" "$mem" | lz4 -dc >"$TMP/wcnmodem.bin"
+				else
+					tar -xOf "$AP" "$mem" >"$TMP/wcnmodem.bin"
+				fi
+				mv "$TMP/wcnmodem.bin" "$dst"
+				break
+			fi
+		done
+		[ -f "$dst" ] || warn "EXEC_KERNEL_IMAGE.bin/wcnmodem.bin not found in $(basename "$AP")"
+	fi
+
+	if [ "$FORCE" = 0 ] && [ -f "$wdir/wifi_board_config.ini" ] &&
+		compgen -G "$tdir/*.bin" >/dev/null &&
+		compgen -G "$adir/aw882xx_pid_*_acf.bin" >/dev/null; then
+		log "keeping existing wireless/touchscreen/audio firmware extracted from vendor"
+		return 0
+	fi
+
+	local super_src=""
+	if grep -qxF "super.img" <<<"$members"; then
+		super_src="tar:$AP"
+	elif grep -qxF "super.img.lz4" <<<"$members"; then
+		need lz4
+		log "decompressing super.img.lz4 from $(basename "$AP")"
+		tar -xOf "$AP" "super.img.lz4" | lz4 -dc >"$TMP/super.img"
+		super_src="file:$TMP/super.img"
+	else
+		warn "super.img[.lz4] not found in $(basename "$AP"); skipping vendor firmware extraction"
+		return 0
+	fi
+
+	if ! command -v debugfs >/dev/null; then
+		warn "debugfs not found (install e2fsprogs); skipping vendor firmware extraction from super.img"
+		return 0
+	fi
+
+	log "extracting vendor partition from super.img"
+	python3 - "$super_src" "$TMP/vendor.img" <<'PY'
+import os, struct, sys, tarfile
+
+src, out_path = sys.argv[1], sys.argv[2]
+if src.startswith("tar:"):
+    ap_path = src[4:]
+    with tarfile.open(ap_path, "r") as t:
+        base = t.getmember("super.img").offset_data
+    img_path = ap_path
+else:
+    base = 0
+    img_path = src[5:]
+
+with open(img_path, "rb") as f:
+    f.seek(base)
+    magic, maj, min_, fh_sz, ch_sz, blk_sz, tot_blks, tot_chunks, _ = struct.unpack(
+        "<IHHHHIIII", f.read(28)
+    )
+    if magic != 0xED26FF3A:
+        raise SystemExit(f"super.img is not an Android sparse image (magic={magic:#x})")
+    f.seek(base + fh_sz)
+    chunks = []
+    out_off = 0
+    for _ in range(tot_chunks):
+        ctype, _, cblks, tot_sz = struct.unpack("<HHII", f.read(12))
+        data_sz = tot_sz - ch_sz
+        file_off = f.tell()
+        out_len = cblks * blk_sz
+        fill_val = struct.unpack("<I", f.read(4))[0] if ctype == 0xCAC2 else 0
+        chunks.append((out_off, out_len, ctype, file_off, fill_val))
+        f.seek(file_off + data_sz)
+        out_off += out_len
+
+    def read_sparse(off, size):
+        res = bytearray()
+        end = off + size
+        for co, cl, ct, fo, fv in chunks:
+            if co + cl <= off:
+                continue
+            if co >= end:
+                break
+            s, e = max(off, co), min(end, co + cl)
+            n = e - s
+            if ct == 0xCAC1:
+                f.seek(fo + (s - co))
+                res.extend(f.read(n))
+            elif ct == 0xCAC2:
+                b = struct.pack("<I", fv)
+                res.extend((b * ((n + 3) // 4))[:n])
+            else:
+                res.extend(b"\x00" * n)
+        return bytes(res)
+
+    geom = read_sparse(4096, 4096)
+    gmagic = struct.unpack("<I", geom[:4])[0]
+    if gmagic != 0x616C4467:
+        raise SystemExit(f"missing LP geometry in super.img (magic={gmagic:#x})")
+    meta_max_sz = struct.unpack("<I", geom[40:44])[0]
+    meta = read_sparse(12288, meta_max_sz)
+    mmagic, _, _, hsz = struct.unpack("<IHHI", meta[:12])
+    if mmagic != 0x414C5030:
+        raise SystemExit(f"missing LP metadata in super.img (magic={mmagic:#x})")
+    p_off, p_cnt, p_esz = struct.unpack("<III", meta[80:92])
+    e_off, e_cnt, e_esz = struct.unpack("<III", meta[92:104])
+
+    exts = []
+    for i in range(p_cnt):
+        po = hsz + p_off + i * p_esz
+        name = meta[po : po + 36].split(b"\x00", 1)[0].decode("ascii", "replace")
+        if name == "vendor":
+            _, first_ext, num_ext, _ = struct.unpack("<IIII", meta[po + 36 : po + 52])
+            for j in range(num_ext):
+                eo = hsz + e_off + (first_ext + j) * e_esz
+                num_sec, _, tdata, _ = struct.unpack("<QIQI", meta[eo : eo + 24])
+                exts.append((tdata * 512, num_sec * 512))
+            break
+    if not exts:
+        raise SystemExit("vendor partition not found in super.img")
+
+    with open(out_path, "wb") as out:
+        for off, size in exts:
+            end = off + size
+            for co, cl, ct, fo, fv in chunks:
+                if co + cl <= off:
+                    continue
+                if co >= end:
+                    break
+                s, e = max(off, co), min(end, co + cl)
+                rem = e - s
+                if ct == 0xCAC1:
+                    f.seek(fo + (s - co))
+                    while rem > 0:
+                        buf = f.read(min(rem, 4 * 1024 * 1024))
+                        out.write(buf)
+                        rem -= len(buf)
+                elif ct == 0xCAC2:
+                    b = struct.pack("<I", fv) * 1024
+                    while rem > 0:
+                        n = min(rem, len(b))
+                        out.write(b[:n])
+                        rem -= n
+                else:
+                    out.seek(rem, os.SEEK_CUR)
+        out.truncate(sum(sz for _, sz in exts))
+PY
+
+	python3 - "$TMP/vendor.img" "$wdir" "$tdir" "$adir" "$FORCE" <<'PY'
+import fnmatch, os, subprocess, sys
+
+vendor_img, wdir, tdir, adir, force = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] == "1"
+
+rules = [
+    ("/etc", ["wifi_*.ini", "bt_configure_*.ini"], wdir),
+    ("/etc/wifi", ["wifi_*.ini"], wdir),
+    ("/etc/bluetooth", ["bt_configure_*.ini"], wdir),
+    ("/firmware", ["wifi_*.ini"], wdir),
+    ("/firmware", ["nt36523b*.bin", "hx83102e*.bin", "Himax*.bin", "focaltech_ts_fw_*.bin"], tdir),
+    ("/firmware/tsp_novatek", ["nt36523b*.bin"], tdir),
+    ("/etc/firmware", ["nt36523b*.bin", "hx83102e*.bin", "focaltech_ts_fw_*.bin"], tdir),
+    ("/firmware", ["aw882xx_pid_*_acf.bin"], adir),
+    ("/etc/firmware", ["aw882xx_pid_*_acf.bin"], adir),
+]
+
+dir_cache = {}
+for vdir, patterns, dest_dir in rules:
+    if vdir not in dir_cache:
+        r = subprocess.run(["debugfs", "-R", f"ls -p {vdir}", vendor_img], capture_output=True, text=True)
+        names = []
+        for line in r.stdout.splitlines():
+            parts = line.split("/")
+            if len(parts) > 5 and parts[5] not in ("", ".", ".."):
+                names.append(parts[5])
+        dir_cache[vdir] = names
+    for name in dir_cache[vdir]:
+        if any(fnmatch.fnmatch(name, pat) for pat in patterns):
+            dst = os.path.join(dest_dir, name)
+            if not force and os.path.exists(dst):
+                continue
+            print(f">> extracting /vendor{vdir}/{name}", file=sys.stderr)
+            subprocess.run(
+                ["debugfs", "-R", f"dump {vdir}/{name} {dst}", vendor_img],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+PY
+	rm -f "$TMP/vendor.img" "$TMP/super.img"
+	log "wireless/touchscreen/audio firmware staged from $(basename "$AP")"
 }
 
 magic() { xxd -l 4 -p "$1"; }
@@ -271,9 +480,11 @@ pull_audio() {
 
 [ "$PULL" = 1 ] && pull_adb
 [ -n "$AP" ] && unpack_ap
-[ "$PULL_WIRELESS" = 1 ] && pull_wireless
-[ "$PULL_TOUCHSCREEN" = 1 ] && pull_touchscreen
-[ "$PULL_AUDIO" = 1 ] && pull_audio
+if [ -z "$AP" ]; then
+	[ "$PULL_WIRELESS" = 1 ] && pull_wireless
+	[ "$PULL_TOUCHSCREEN" = 1 ] && pull_touchscreen
+	[ "$PULL_AUDIO" = 1 ] && pull_audio
+fi
 mkdir -p "$OUT"
 
 if [ -f "$BOOT" ]; then
