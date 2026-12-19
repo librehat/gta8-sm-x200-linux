@@ -7,7 +7,7 @@
 | USB 2.0 PHY | `&hsphy` | [`phy-sprd-usb2.c`](../linux/drivers/phy/phy-sprd-usb2.c) | High-Speed (`D+`/`D-`) only, supplied by `&vddusb33` |
 | USB Controller | `&usb` (`0x5fff0000`) | [`sprd.c`](../linux/drivers/usb/musb/sprd.c) (`musb-sprd`) | Mentor `musb` in `dr_mode = "otg"` via `usb-role-switch` (`peripheral` default) |
 | Type-C / PD Controller | `&pmic_typec_pd` (`SC2730`) | [`sc27xx_pd.c`](../linux/drivers/usb/typec/tcpm/sc27xx_pd.c) | Dual-role data/power (`try-power-role = "sink"`), CC detection, 5 V / 1 A source PDO, 5 V / 2 A & 9 V / 1.67 A sink PDOs |
-| Host VBUS Supply | `&sgm4154x_otg_vbus` | [`sgm41542_charger.c`](../linux/drivers/power/supply/sgm41542_charger.c) | 5 V boost regulator on `&i2c4`, driven by `sc27xx_pd` in source/host mode |
+| Host VBUS Supply | `charger@3b` / `charger@6a` (`usb-otg-vbus`) | [`sgm41542_charger.c`](../linux/drivers/power/supply/sgm41542_charger.c), [`bq25890_charger.c`](../linux/drivers/power/supply/bq25890_charger.c) | 5 V boost regulator on `&i2c4`, resolved dynamically by name (`"usb-otg-vbus"`) by `sc27xx_pd` in source/host mode |
 
 ### Peripheral Mode (ConfigFS Gadget)
 
@@ -15,7 +15,7 @@
 
 ### OTG Host Mode
 
-When a USB-C OTG adapter, hub, or peripheral is attached, `sc27xx_pd` detects `Rd` on CC, enables `&sgm4154x_otg_vbus`, and switches `&usb` to host mode via `usb-role-switch`. Supported peripheral classes:
+When a USB-C OTG adapter, hub, or peripheral is attached, `sc27xx_pd` detects `Rd` on CC, enables the `"usb-otg-vbus"` boost regulator from the populated charger IC, and switches `&usb` to host mode via `usb-role-switch`. Supported peripheral classes:
 
 - **Mass storage (USB sticks / drives)**: Bulk-Only Transport (`USB_STORAGE`) and UASP (`USB_UAS`), SCSI disk/generic (`BLK_DEV_SD`, `CHR_DEV_SG`), and `vfat`, `exfat`, `ntfs3`, `iso9660` (Joliet/Rock Ridge/zISOFS), `udf`, `ext4` filesystems with UTF-8 NLS.
 - **Security keys (YubiKey)**: USB HID (`USB_HID`, `HID_GENERIC`, `HIDRAW`, `USB_HIDDEV`) for OTP/FIDO2/U2F and `usbfs` for CCID/smartcard access.
@@ -45,7 +45,7 @@ Wired HDMI / DisplayPort output via the USB-C port is **not supported** in hardw
 - **Host TX/RX DMA sequencing & alignment**: Unisoc SPRD DMA requires `MUSB_TXCSR` (`AUTOSET | DMAMODE | DMAENAB | MODE`) to be programmed before starting the DMA channel and cleared in order (`AUTOSET | DMAENAB` then `DMAMODE`) on completion/abort. Host RX lacks working `AUTOREQ` pre-programming, so it uses per-packet mode-0 DMA after `RXPKTRDY` and falls back to PIO for 0-byte ZLPs (`RXCOUNT == 0`). `musb_map_urb_for_dma()` always enforces 4-byte bounce buffers for `MUSB_DMA_SPRD`.
 - **OTG role-switch isolation & UDC linkage**: in `MUSB_OTG` mode, `musb_gadget_start()` / `musb_pullup()` / `musb_host_setup()` must not power on the PHY or assert `MUSB_POWER_SOFTCONN` while unplugged or in host mode; `sprd_otg_switch_set()` (serialized by `role_lock` and registered under the `musb-hdrc` controller device with `udc` set after `musb_init_controller()` finishes core/IRQ/host/gadget setup) solely owns PHY power, mode, session, and `softconnect` restoration, and exposes the UDC link to `usb-signaller`.
 - **`sc27xx_pd` reliability fixes**:
-  - Register `tcpm_port` before requesting PMIC Type-C/PD IRQs and handle `-EPROBE_DEFER` cleanly via `dev_err_probe()` + optional regulators (since `sgm41542_chg` on `i2c4` and `musb-sprd` may probe later), using `regulator_force_disable()` for any boot-enabled rail.
+  - Register `tcpm_port` before requesting PMIC Type-C/PD IRQs and resolve the OTG VBUS regulator from DT `vbus-supply` with a dynamic name fallback to `"usb-otg-vbus"` (including lazy lookup in `set_vbus()` so either second-sourced charger on `i2c4` can probe later without a static `fw_devlink` dependency), using `regulator_force_disable()` for any boot-enabled rail.
   - Honor the connector's `try-power-role` in `start_toggling()` and `set_cc()` so unplugging host peripherals clears any latched `Try.SRC` state and restores `Try.SNK` when reconnecting to a dual-role PC port.
   - Read 5-bit `typec_cc1_cal` / `typec_cc2_cal` efuse cells with `*val = 0` initialization so uninitialized stack bytes are not ORed into `SC27XX_TYPEC_RTRIM`.
   - Unlock `pd->lock` on `sc27xx_typec_irq()` error paths, mark `SC27XX_POWERED_CABLE` online, and skip 500 ms VBUS polling timeouts when VBUS is intentionally off or on during role transitions.
