@@ -13,7 +13,7 @@ Unlike `UMS9230` (which scales CPUs through TrustZone SMC calls), `UMS512` uses 
 | Little + SCU rail (CPU0–5) | `vddcpu` (`SC2730` `DCDC_CPU0`) | `sc2730-regulator` | Written by hardware over ADI |
 | Speed bin | `cache_efuse: nvmem@804` | `nvmem-rmem` | `scu`, `cluster0`, `cluster1` bin cells |
 
-EAS is enabled (`capacity-dmips-mhz` 448 for A55 / 1024 for A75, `dynamic-power-coefficient` 110 / 520) with `schedutil`, `cpufreq_cooling`, and `UCLAMP_TASK`. [`20-gta8-uclamp.conf`](../pmaports/device/testing/device-samsung-gta8/20-gta8-uclamp.conf) sets `uclamp_min=384` on `user@.service` so interactive Plasma/Qt apps launch on the big cluster (`CPU6–7`) immediately instead of ramping slowly on A55.
+EAS is enabled (`capacity-dmips-mhz` 448 for A55 / 1024 for A75, `dynamic-power-coefficient` 110 / 520) with `schedutil`, `cpufreq_cooling`, and `UCLAMP_TASK`. Foreground and compositor boosting is handled by `clampazzo` rather than a global `user@.service` `uclamp_min` override, so background work can remain on the little cluster (`CPU0–5`) and drop into deep idle.
 
 ## OPPs
 
@@ -37,6 +37,7 @@ The driver checks for a `"T618"` efuse string and reads the per-cluster bin (1 =
 - **Idle voltage parking**: with `DFS_IDLE_DISABLE` set, the hardware parks the big rail at 1050 mV (not 750 mV) when both big cores are power-collapsed, avoiding wakeup brownouts.
 - **"Inefficient" OPPs**: on Bin 2, 614.4/768/962/1144 MHz share one voltage, so the Energy Model marks the lowest ones inefficient; `schedutil` floors at 1144 MHz in normal use. The low OPPs are still used for `suspend_freq` and thermal cooling.
 - **GPU/modem rails left alone**: only `dcdc-cpu0`/`dcdc-cpu1` hardware tuning is enabled, so `panfrost` keeps exclusive control of `vddgpu`.
+- **AON hardware timers**: `timer@32050000` and `timer@32050020` provide broadcast and suspend-nonstop timekeeping, allowing CPUs to enter deep idle without losing tick wakeups or timekeeping across suspend.
 - **Suspend/resume**:
   - `top-dvfs-clk` is toggled in normal system-sleep ops, because the clock controller's runtime PM is disabled during `noirq` and `clk_prepare_enable()` there returns `-EACCES`.
   - `DFS_IDLE_DISABLE` is re-asserted in `resume_noirq` because `AP_SYS` deep sleep resets it. `AON_APB_DVFS_EB` stays enabled across suspend or CPU0 ADI idle transitions stall.

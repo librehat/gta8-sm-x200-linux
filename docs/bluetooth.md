@@ -31,5 +31,8 @@ The stock INI has a fixed placeholder address (`6D:6D:8E:8E:8F:8F`). `sprd-bt-at
 ### Packaging
 `device-samsung-gta8` sets `!pmb:crossdirect`, because `crossdirect` cannot find `cc1` when compiling `sprd-bt-attach.c`.
 
+### Suspend (`WOBLE_FUN` disabled)
+`-DWOBLE_FUN` is disabled in [`tty-sdio/Makefile`](../linux/drivers/net/wireless/uwe5622/tty-sdio/Makefile) so `sprdbt_tty` does not send unused WOBLE commands during suspend.
+
 ### Harmless warning
 `hci0: Bad flag given (0x1) vs supported (0x6)` when pairing HID devices: `hci_uart` does not support remote wakeup, so BlueZ's wake flag is refused. Input works; Bluetooth just cannot wake the tablet from suspend.

@@ -43,4 +43,6 @@ The firmware offloads the SAE Commit/Confirm exchange (via a Unisoc vendor IE in
 - `Chain1_153` / `Chain1_157` INI keys were mapped into the `chain0` TX scale table.
 
 ### Standby power
-Bringing `wlan0` down saves ~20–25 mA in suspend, but the radio is never fully off: `sprdwl_ng` holds `MARLIN_WIFI` from module load, and BlueZ "off" leaves the BT rfkill unblocked. So `vddwcn`, `vddsim2`, `vddwifipa`, `vddkpled` and `aux0` stay enabled across suspend (tracked in [`TODO.md`](../TODO.md)).
+- `sdio_pub_int_RegCb` accepts sleep-callback registration (`REQ_SLP` / `WAKEUP_ACK`) before `sdio_pub_int_init()`, avoiding missed sleep handshake callbacks during probe/init.
+- `SC2730` `WBREQ` hardware LDO gating controls `vddwcn` and `vddwifipa` across standby transitions.
+- Bringing `wlan0` down saves ~20–25 mA in suspend, though `sprdwl_ng` still holds `MARLIN_WIFI` from module load and BlueZ "off" leaves BT rfkill unblocked (`vddsim2`, `vddkpled`, and `aux0` remain active; tracked in [`TODO.md`](../TODO.md)).

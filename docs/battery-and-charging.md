@@ -17,6 +17,7 @@ Both `0x3b` and `0x6a` charger nodes share the `ap_gpio 156` active-low IRQ on `
 - **`SC2730` support in `sc27xx_fuel_gauge`**: the mainline driver only knew `SC2731`. `SC2730` has different global register offsets and needs the NTC temperature table.
 - **Current sign**: `CURRENT_NOW` is negative while discharging and has to be read as signed.
 - **Recalibrate every boot**: Android stores a fractional capacity in PMIC registers that does not match mainline's model. The driver ignores it and calibrates from OCV at boot; capacity is clamped to 0–100 % and `CHARGE_COUNTER` is updated with it.
+- **UPower charge and power reporting**: `sc27xx_fgu` exposes `CHARGE_FULL` and `POWER_NOW` so UPower reports accurate full charge capacity and instantaneous power draw.
 - **Dynamic charger ↔ gauge & OTG VBUS linkage**: only one charger IC is populated per unit (`0x3b` or `0x6a`), so static DT phandles (`power-supplies = <&...>` on `&sc2730_fgu` or `vbus-supply = <&...>` on `&pmic_typec_pd`) would cause `fw_devlink` to defer both devices forever on the other variant. Instead, both charger drivers advertise `supplied_to = "sc27xx-fgu"` and register their OTG boost regulator under the shared name `"usb-otg-vbus"`, which `sc27xx_pd` resolves dynamically (with lazy lookup on VBUS transitions).
 - **Dynamic USB-PD policy without a DT `power-supplies` cycle**: both `sgm41542_charger` and `bq25890_charger` (when `monitored-battery` is present) discover `tcpm-source-psy-*` and the fuel gauge dynamically via `power_supply_reg_notifier()` / `power_supply_for_each_psy()`, query peer supplies outside the charger mutex to avoid AB-BA deadlocks with `sc27xx_fuel_gauge`, and fall back to BC1.2 detection when `Rp` is default USB power.
 - **`SY6970` & regmap quirks in `bq25890_charger`**: `SY6970` is register-compatible with `BQ25890` (`PN = 1` in reg `0x14[5:3]`) but stock firmware skips `REG_RST`, so the driver clears Hi-Z and enables charging without issuing a chip reset on `SY6970`. `bq25890_regmap_config` uses `REGCACHE_NONE` so self-clearing write-1 bits (`F_WD_RST` in reg `0x03`) are always issued on the bus instead of being elided by the cache.
@@ -39,4 +40,12 @@ Both `0x3b` and `0x6a` charger nodes share the `ap_gpio 156` active-low IRQ on `
 | Wi-Fi associated, BT on | ~45–50 mA |
 | Wi-Fi down, BT off in UI | ~20–30 mA |
 
-Even with radios off, the `UWE5622` rails and `aux0` clock stay on (see [`wifi.md`](wifi.md#standby-power)).
+Even with radios off, `vddsim2`, `vddkpled`, and `aux0` remain active while `WBREQ` gates `vddwcn`/`vddwifipa` (see [`wifi.md`](wifi.md#standby-power)).
+
+## Power-Management Defaults & Runtime PM
+
+- **Plasma Mobile PowerDevil ([`powerdevilrc`](../pmaports/device/testing/device-samsung-gta8/powerdevilrc))**: installed at `/etc/xdg/powerdevilrc` via `device-samsung-gta8-plasma-mobile`. Sets short power button and lid actions to suspend (`PowerButtonAction=1`, `LidAction=1`, `AutoSuspendAction=1`, `SleepMode=1`) with tight dim → DPMS off → suspend windows:
+  - AC: 180 s dim / 300 s off (30 s locked) / 360 s suspend
+  - Battery: 60 s dim / 120 s off (20 s locked) / 150 s suspend
+  - Low battery: 30 s dim / 60 s off (15 s locked) / 90 s suspend
+- **Multimedia & sensor PM**: `PD_MM`, the multimedia IOMMU, and `camsys` use runtime PM to power down when idle; `dw9714` enables its VCM rail on demand only; `bmi323` implements system sleep PM across suspend/resume.
