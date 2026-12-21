@@ -41,8 +41,11 @@ The firmware offloads the SAE Commit/Confirm exchange (via a Unisoc vendor IE in
 - Channels 184–216 removed from the 5 GHz table; the ones ≥ 6000 MHz made NetworkManager report fake 6 GHz support.
 - `WIFI_CMD_SET_REGDOM` copied 96-byte kernel `ieee80211_reg_rule`s into a 28-byte wire struct; rules are now converted field by field.
 - `Chain1_153` / `Chain1_157` INI keys were mapped into the `chain0` TX scale table.
+- Empty eFuse MACs fall back to a random locally-administered address (`eth_random_addr()`) instead of leaving `00:00:00:00:00:00` and logging `no valid mac address!` whenever `p2p-dev-wlan0` is created.
 
 ### Standby power
 - `sdio_pub_int_RegCb` accepts sleep-callback registration (`REQ_SLP` / `WAKEUP_ACK`) before `sdio_pub_int_init()`, avoiding missed sleep handshake callbacks during probe/init.
+- `sprdwl_ng` releases its `WIFI` sleep hold (`sprdwcn_bus_allow_sleep(WIFI)`) after system resume and firmware-wakeup handshakes so CP2 can enter runtime sleep between SDIO transfers instead of retrying `REQ_SLP` continuously while awake.
+- `sprd-wlan` registers a stateless `device_link` to its `sdiohal` SDIO function device (and drains TX/cmd queues and waits on `suspend_completed` outside `cmd_lock`) so `wiphy_suspend()` completes before `sdiohal_suspend()` and `sdiohal_resume()` completes before `wiphy_resume()`, preventing `dpm_suspend()` deadlocks when suspending with active Wi-Fi/P2P interfaces.
 - `SC2730` `WBREQ` hardware LDO gating controls `vddwcn` and `vddwifipa` across standby transitions.
-- Bringing `wlan0` down saves ~20–25 mA in suspend, though `sprdwl_ng` still holds `MARLIN_WIFI` from module load and BlueZ "off" leaves BT rfkill unblocked (`vddsim2`, `vddkpled`, and `aux0` remain active; tracked in [`TODO.md`](../TODO.md)).
+- Bringing `wlan0` down saves ~20–25 mA in suspend, though `sprdwl_ng` still holds `MARLIN_WIFI` from module load and BlueZ "off" leaves BT rfkill unblocked (`vddsim2`, `vddkpled`, and `aux0` remain active).
