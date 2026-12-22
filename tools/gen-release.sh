@@ -21,7 +21,8 @@ Optional:
   -v, --version <version> Release version string (default: ${VERSION_STR})
   -o, --out-dir <dir>     Output directory (default: ${OUT_DIR})
   -l, --level <1-9>       xz compression level (default: ${XZ_LEVEL}; use 9 for smallest size)
-      --odin              Also bundle boot.img (+ dtbo.img) into an Odin-comaptible .tar
+      --odin              Produce ONLY an Odin AP .tar.md5 (boot + dtbo + rootfs as userdata).
+                          Without it, produce a .tar.xz of raw images for Heimdall.
   -h, --help              Show this help message
 
 Example:
@@ -72,6 +73,52 @@ OUT_ABS="$(realpath -e "$OUT_DIR")"
 STAGE_DIR="$(mktemp -d "${OUT_ABS}/.bundle-stage.XXXXXX")"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 
+# With --odin, produce ONLY a flashable Odin AP package (ustar + trailing md5 line).
+# Odin maps tar member names to PIT partitions: boot.img -> BOOT,
+# dtbo.img -> DTBO, userdata.img -> USERDATA (same mapping as flash-gta8.sh).
+if [[ "$INCLUDE_ODIN" == true ]]; then
+    command -v md5sum >/dev/null 2>&1 || { echo "Error: 'md5sum' is required for --odin." >&2; exit 1; }
+    ROOTFS_SIZE="$(stat -Lc%s "$ROOTFS_ABS")"
+    if [[ "$ROOTFS_SIZE" -ge 8589934592 ]]; then
+        echo "Error: rootfs is ${ROOTFS_SIZE} bytes; ustar members must be < 8 GiB." >&2
+        exit 1
+    fi
+    if [[ "$(od -An -tx1 -N4 "$ROOTFS_ABS" | tr -d ' \n')" != "3aff26ed" ]]; then
+        echo "Warning: rootfs is not in Android sparse format; Odin may truncate or reject it (>= 4 GiB)." >&2
+    fi
+
+    ODIN_DIR="${STAGE_DIR}/odin"
+    mkdir -p "$ODIN_DIR"
+    ln -s "$BOOT_ABS" "${ODIN_DIR}/boot.img"
+    ODIN_FILES=(boot.img)
+    if [[ -n "$DTBO_ABS" ]]; then
+        ln -s "$DTBO_ABS" "${ODIN_DIR}/dtbo.img"
+        ODIN_FILES+=(dtbo.img)
+    fi
+    ln -s "$ROOTFS_ABS" "${ODIN_DIR}/userdata.img"
+    ODIN_FILES+=(userdata.img)
+
+    ODIN_NAME="${RELEASE_NAME}-odin.tar"
+    ODIN_PATH="${OUT_ABS}/${ODIN_NAME}.md5"
+    echo "Creating Odin AP package ${ODIN_NAME}.md5..."
+    tar -h --hard-dereference -H ustar -C "$ODIN_DIR" -cf "${ODIN_DIR}/${ODIN_NAME}" "${ODIN_FILES[@]}"
+    (
+        cd "$ODIN_DIR"
+        md5sum -t "$ODIN_NAME" >> "$ODIN_NAME"
+    )
+    mv "${ODIN_DIR}/${ODIN_NAME}" "$ODIN_PATH"
+    (
+        cd "$OUT_ABS"
+        sha256sum "$(basename "$ODIN_PATH")" > "$(basename "$ODIN_PATH").sha256"
+    )
+
+    echo
+    echo "Done:"
+    ls -lh "$ODIN_PATH" "${ODIN_PATH}.sha256"
+    exit 0
+fi
+
+# Default: raw images (for Heimdall) in an xz bundle
 BUNDLE_DIR="${STAGE_DIR}/${RELEASE_NAME}"
 mkdir -p "$BUNDLE_DIR"
 
@@ -83,15 +130,6 @@ CHECKSUM_FILES=(boot.img rootfs.img)
 if [[ -n "$DTBO_ABS" ]]; then
     ln -s "$DTBO_ABS" "${BUNDLE_DIR}/dtbo.img"
     CHECKSUM_FILES+=(dtbo.img)
-fi
-
-# Optionally build an uncompressed ustar archive for Windows Odin users
-if [[ "$INCLUDE_ODIN" == true ]]; then
-    ODIN_FILES=(boot.img)
-    [[ -n "$DTBO_ABS" ]] && ODIN_FILES+=(dtbo.img)
-    echo "Creating Odin-compatible boot archive..."
-    tar -h -H ustar -C "$BUNDLE_DIR" -cf "${BUNDLE_DIR}/odin-boot.tar" "${ODIN_FILES[@]}"
-    CHECKSUM_FILES+=(odin-boot.tar)
 fi
 
 echo "Calculating internal SHA-256 checksums..."
