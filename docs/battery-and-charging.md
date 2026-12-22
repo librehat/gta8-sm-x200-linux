@@ -37,10 +37,21 @@ Both `0x3b` and `0x6a` charger nodes share the `ap_gpio 156` active-low IRQ on `
 | Condition | Average |
 | :--- | :--- |
 | Domains forced on (`clk_ignore_unused`/`pd_ignore_unused`) | ~121 mA |
-| Wi-Fi associated, BT on | ~45–50 mA |
-| Wi-Fi down, BT off in UI | ~20–30 mA |
+| Marlin3 ON (Wi-Fi associated, BT enabled, unplugged) | ~75–100 mA (~75 mA short `rtcwake` legs; ~100 mA long PowerDevil sleep) |
+| Marlin3 OFF (`rfkill0` blocked + `sprdwl_ng` unloaded, unplugged or USB HIZ) | ~40–42 mA |
 
-Even with radios off, `vddsim2`, `vddkpled`, and `aux0` remain active while `WBREQ` gates `vddwcn`/`vddwifipa` (see [`wifi.md`](wifi.md#standby-power)).
+### PMU & WCN standby patches
+
+- **Explicit domain power-off & status polling** ([`pm-domains.c`](../linux/drivers/pmdomain/sprd/pm-domains.c), [`pm-domains.h`](../linux/drivers/pmdomain/sprd/pm-domains.h), [`ums512-pm-domains.h`](../linux/drivers/pmdomain/sprd/ums512-pm-domains.h)): splits `AUTO_SHUTDOWN` (`BIT(24)`) from `FORCE_SHUTDOWN` (`BIT(25)`) so power-off clears `AUTO_SHUTDOWN` and asserts `FORCE_SHUTDOWN`, and polls each domain's hardware power-status register instead of a fixed 50 ms sleep. `PD_GPU_TOP`, `PD_MM`, `PD_AUDCP`, and `PD_PUBCP` all reach `0x7` (OFF) before `PSCI SYSTEM_SUSPEND`.
+- **Parking idle `SP_SYS`** ([`pm-domains.c`](../linux/drivers/pmdomain/sprd/pm-domains.c), [`ums512.dtsi`](../linux/arch/arm64/boot/dts/sprd/ums512.dtsi)): without `pm_sys` firmware loaded, the Cortex-M4 `SP_SYS` stays held in reset (`AON_APB 0x008c[0]=1`) and never votes for deep sleep. The power-controller detects an in-reset `SP_SYS` at probe and parks its bus and PMU deep-sleep control (`AON_APB 0x0124[0]=1`, `PMU_APB 0x00cc[20]=1`).
+- **`avdd12` parent sleep-rail binding** ([`wcn_boot.c`](../linux/drivers/net/wireless/uwe5622/unisocwcn/platform/wcn_boot.c)): binds `SC2730 0x1a4c[0]` (`avdd12-parent-bound-chip`) to Marlin3 chip power state rather than `WBREQ` toggling and clears `WBREQ` bindings during chip power-off.
+
+### Key findings & open constraints
+
+- **`~40–42 mA` Marlin3-off SoC floor**: identical when truly unplugged (`VBUS = 0 V`) and on plugged-in `SGM41542` HIZ. Board peripherals and tested blocks are ruled out: display (`ums512_dpu_kms` `full_poweroff=Y`), touch, SDHCI (`mmc1`), speaker amps (`AW88266A` `PWDN=1`), I2C sensors, `PD_GPU_TOP`/`PD_MM`/`AUDCP`/`PUBCP` (all OFF at suspend), `vddldo0`/`vddkpled`, `SC2730` `ANA_AUD_EN`, and Type-C DRP/PD clocks. Enabling `SP_SYS` full sleep bits, `PUB_SYS` light-sleep, or `PMU_APB 0x00cc[28]` / `0x0360[0]` without `PD_PUB_SYS` power-down does not trigger `CHIP_SLEEP` (status counters `0x0770`/`0x0784` stay `0`), leaving `SC2730` regulators out of hardware sleep mode.
+- **`PD_PUB_SYS` / `SML` resume constraint**: setting `PMU_APB 0x006c[24]=1` (`PD_PUB_SYS AUTO_SHUTDOWN`) without `pm_sys` firmware hangs resume permanently because EL3 `SML`'s IRAM resume stub spins on `PMU_APB 0x0250 == 1`, which stock `pm_sys` (`pub_wake_irq`) restores after `PD_PUB_SYS` power-down.
+- **`DCDC_MODEM` (`vddmodem`) rail sharing**: on `UMS512`, `DCDC_MODEM` supplies `AP_SYS` as well as modem domains and must remain `regulator-always-on` while awake; disabling it hangs the SoC immediately.
+- **Marlin3-ON standby delta (`+32.5 mA` short-leg / up to `~100 mA` long sleep)**: active Wi-Fi/BT accounts for the gap above the `~40–42 mA` SoC floor. Full chip power-off requires both blocking `rfkill0` (`bluetooth`) and unloading `sprdwl_ng` (see [`wifi.md`](wifi.md#standby-power)).
 
 ## Power-Management Defaults & Runtime PM
 
