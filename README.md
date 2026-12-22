@@ -41,7 +41,7 @@ AI Agents must read `AGENTS.md` and follow the instructions outlined there for a
 | USB OTG | Working |
 | USB Networking | Working |
 | Sensors | Working |
-| Suspend / Deep Sleep | Working |
+| Suspend / Deep Sleep | Partial |
 | Cellular / LTE | Not working |
 
 ## Hardware Documentation
